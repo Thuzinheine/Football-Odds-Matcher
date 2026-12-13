@@ -727,25 +727,38 @@ Field mapping — read the TEAMS line and the GOALS line separately:
   DROP the date (13-12-2026) and the "ပွဲချိန် :" label; the table shows the
   clock alone, just like the printed sheet.
 - homeTeam: the LEFT team name. awayTeam: the RIGHT team name.
-- handicap: Body 1 / Handicap — the number sitting BETWEEN the two team names on the TEAMS line
-  (e.g. "1 -55", "1 +65", "2 +65"). This is the main handicap, printed in yellow. REQUIRED: "" only when that gap is genuinely empty.
 - overOdds: the number in the middle of the GOALS line, on the "Over" row (e.g. "3 +10", "2 -25", "3 -55"). REQUIRED: "" only when blank.
 - underOdds: this site prints the literal word "Under" with no number — always return "".
-- goalLine / goalDown: this site has NO "G ↑" / "G ↓" columns. HOWEVER, a fixture occasionally shows ONE extra number
-  on the far RIGHT of its TEAMS line, aligned with the league band (e.g. "= -65", "= -30", "= +20"). Put that value in goalDown.
-  Leave both goalLine and goalDown as "" when no such number is printed.
-- awayHasArrow: this site has NO arrows at all — always return false.
+
+HOW THE SITE MARKS THE ပေါ်အသင်း (the team that carries the price):
+- A Body value printed BETWEEN the two names belongs to the LEFT team.
+    "အင်တာမီလန်        2 +65        တိုရီနို"     → အင်တာမီလန် is the ပေါ်အသင်း
+- A "=" value printed AFTER the RIGHT name (far right, e.g. "= -65") means the
+  RIGHT team is the ပေါ်အသင်း, and the number is its price.
+    "ဆန်းဒါးလန်း                        နော်တင်ဟမ်ဖောက်     = -65"   → နော်တင်ဟမ်ဖောက် is the ပေါ်အသင်း, its price is "-65"
+- The site quotes every price DIRECTLY — copy the digits exactly as printed. Never
+  recompute, adjust or "repair" a number.
+
+So fill these three fields from the ONE price the fixture shows:
+- handicap (Body 1): the price WITHOUT the "=" sign, as printed ("2 +65", "1 -55", "-65", "-30").
+- awayOdds (Body 2): ALWAYS "" — this site has no second Body price.
+- awayHasArrow: true when the ပေါ်အသင်း is the RIGHT/away team (the "= ..." form),
+  false when it is the LEFT/home team (the value printed between the names).
+
+- goalLine / goalDown: ALWAYS "" — this site has no "G ↑" / "G ↓" columns. Any
+  far-right "= ..." number is that team's price (see awayHasArrow above),
+  never a goal value.
 - prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: always "" (online screenshots show only current prices).
 
 EVERY ROW MUST CONTAIN ALL OF THESE KEYS: league, time, homeTeam, awayTeam, handicap, awayOdds, awayHasArrow,
 goalLine, goalDown, overOdds, underOdds, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
-Set awayOdds to "" — this site has no Body 2 column.
 
 CRITICAL ACCURACY RULES:
 - Never swap the left and right team names.
 - Do not lose the league title or the "ပွဲချိန် :" time line.
 - "Over" and "Under" are row labels, NOT team names — never put them in homeTeam/awayTeam.
-- Preserve signs (+, -, =) exactly.
+- Preserve signs (+, -, =) and spacing exactly.
+- Copy numbers verbatim: "3 +10" stays "3 +10". Never add, round or translate a price.
 - Read every fixture in the screenshot; do not stop halfway.
 - Return ONLY valid JSON with key "scannedMatches".`;
 
