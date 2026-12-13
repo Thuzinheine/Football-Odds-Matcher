@@ -723,7 +723,9 @@ A real example:
 Field mapping — read the TEAMS line and the GOALS line separately:
 - league: the tournament title printed on its own banded row (e.g. "Italy Serie A", "English Premier League").
   It applies to every fixture below it until the next league row appears. Dots/clock icons are decoration, ignore them.
-- time: the "ပွဲချိန် :" line directly under the league row (e.g. "13-12-2026 6:00 PM"). Keep it exactly as printed.
+- time: the clock only, exactly as printed after "ပွဲချိန် :" — e.g. "6:00 PM".
+  DROP the date (13-12-2026) and the "ပွဲချိန် :" label; the table shows the
+  clock alone, just like the printed sheet.
 - homeTeam: the LEFT team name. awayTeam: the RIGHT team name.
 - handicap: Body 1 / Handicap — the number sitting BETWEEN the two team names on the TEAMS line
   (e.g. "1 -55", "1 +65", "2 +65"). This is the main handicap, printed in yellow. REQUIRED: "" only when that gap is genuinely empty.

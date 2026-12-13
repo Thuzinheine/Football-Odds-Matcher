@@ -57,11 +57,13 @@ interface ScannedMatch {
   overOdds?: string;
   underOdds?: string;
   /**
-   * The sheet marks the away ("အပေါ်အသင်း") side of a fixture with an ↑ in
-   * front of the team name. `awayOdds` already holds that team's price, so the
-   * flag only decides whether the odds belong to the away side or the home one.
+   * Which side carries the "↑" (the ပေါ်အသင်း, i.e. the team whose price the
+   * sheet prints). `true` = the away/right team, `false` = the home/left team.
+   * Only meaningful once `arrowPicked` is true — the marker is never inferred.
    */
   awayHasArrow?: boolean;
+  /** True once the user has clicked an arrow, so `awayHasArrow` carries a choice. */
+  arrowPicked?: boolean;
   /** The sheet's right-hand progress column (G ↓). */
   goalDown?: string;
   /**
@@ -131,7 +133,13 @@ function normalizeRows(rows: any): ScannedMatch[] {
     handicap: r?.handicap || "",
     homeOdds: r?.homeOdds || "",
     awayOdds: r?.awayOdds || "",
-    awayHasArrow: r?.awayHasArrow === true || r?.awayHasArrow === "true",
+    awayHasArrow: isSet(r?.awayHasArrow),
+    /**
+     * `arrowPicked` gates the marker so a freshly scanned row shows no ↑ at
+     * all. A row that already carries a side (e.g. a saved base line) has
+     * effectively been picked, so it keeps its marker.
+     */
+    arrowPicked: isSet(r?.arrowPicked) || isSet(r?.awayHasArrow),
     goalLine: r?.goalLine || "",
     goalDown: r?.goalDown || "",
     overOdds: r?.overOdds || "",
@@ -141,6 +149,31 @@ function normalizeRows(rows: any): ScannedMatch[] {
     prevGoalLine: r?.prevGoalLine || "",
     prevGoalDown: r?.prevGoalDown || "",
   }));
+}
+
+/**
+ * The columns hold strings, so a flag written as the boolean `true` becomes the
+ * text "true" and survives every copy of the row. `""` / `undefined` / `false`
+ * all mean "no".
+ */
+function isSet(v: unknown): boolean {
+  return v === true || v === "true" || v === "1";
+}
+
+/**
+ * The time column stays a plain clock like the printed sheet ("6:00 PM",
+ * "12:15"), never the bulky `ပွဲချိန် : 13-12-2026 6:00 PM` line an online site
+ * prints. Any date fragment is dropped and the clock is kept as-is.
+ */
+function localTimeOnly(raw?: string): string {
+  const value = (raw || "").trim();
+  if (!value) return "";
+  // Strip a "ပွဲချိန် :" label, but never a clock such as "12:15".
+  const withoutLabel = value.replace(/^[^:\d]*:\s*/, "").trim() || value;
+  // Drop d-m-Y / Y-m-d date fragments; "12:15" is untouched (colons, not dashes).
+  const dateLike = /\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/g;
+  const clock = withoutLabel.replace(dateLike, " ").replace(/\s+/g, " ").trim();
+  return clock || withoutLabel;
 }
 
 export default function App() {
@@ -774,6 +807,27 @@ export default function App() {
     } else {
       const updated = [...onlineScanned];
       updated[index] = { ...updated[index], [field]: value };
+      setOnlineScanned(updated);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
+    }
+  };
+
+  /**
+   * Marks which team carries the "↑". Both fields are written in ONE state
+   * update: two separate calls would each copy the same pre-click list, so the
+   * second would silently overwrite the first.
+   */
+  const handlePickArrow = (index: number, onAway: boolean) => {
+    const apply = (list: ScannedMatch[]) =>
+      list.map((row, i) =>
+        i === index ? { ...row, awayHasArrow: onAway, arrowPicked: true } : row
+      );
+    if (scanSubTab === "local") {
+      const updated = apply(localScanned);
+      setLocalScanned(updated);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(updated));
+    } else {
+      const updated = apply(onlineScanned);
       setOnlineScanned(updated);
       safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
     }
@@ -1767,32 +1821,23 @@ export default function App() {
                                           className={`${inputClass} text-center font-mono`}
                                         />
                                       ) : (
-                                        <span>{m.time || "-"}</span>
+                                        <span className="truncate">{localTimeOnly(m.time)}</span>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
                                       {isEditMode ? (
                                         <div className="flex items-center gap-1">
-                                          {/* The arrow can sit on either side of
-                                              the row, so both team cells offer a
-                                              toggle. Flipping one moves the
-                                              arrow to the other team. */}
+                                          {/* Nothing is marked until the user
+                                              picks a side. Clicking here hands
+                                              the marker to the home team. */}
                                           <button
-                                            onClick={() =>
-                                              handleMatchFieldChange(
-                                                scanSubTab,
-                                                globalIndex,
-                                                "awayHasArrow",
-                                                (m.awayHasArrow ? "1" : "") as any
-                                              )
-                                            }
-                                            title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
+                                            type="button"
+                                            onClick={() => handlePickArrow(globalIndex, false)}
+                                            title="နှိပ်ရင် ↑ ဤအသင်း (ပေါ်အသင်း) ဘက်သို့ ရောက်မည်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              !m.awayHasArrow && m.awayOdds
-                                                ? "bg-sky-500/20 border-sky-400 text-sky-400"
-                                                : isLight
-                                                ? "border-slate-300 text-slate-400"
-                                                : "border-slate-700 text-slate-600"
+                                              isSet(m.arrowPicked) && !m.awayHasArrow
+                                                ? "bg-sky-500/25 border-sky-400 text-sky-300"
+                                                : "border-dashed border-slate-600 text-slate-600 hover:text-slate-400"
                                             }`}
                                           >
                                             ↑
@@ -1809,7 +1854,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {!m.awayHasArrow && m.awayOdds && (
+                                          {isSet(m.arrowPicked) && !m.awayHasArrow && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
@@ -1824,25 +1869,16 @@ export default function App() {
                                     <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
                                       {isEditMode ? (
                                         <div className="flex items-center gap-1">
-                                          {/* The sheet prints ↑ BEFORE the team name it
-                                              marks — keep that left-hand position. */}
+                                          {/* Same picker as the home cell —
+                                              nothing is marked automatically. */}
                                           <button
                                             type="button"
-                                            onClick={() =>
-                                              handleMatchFieldChange(
-                                                scanSubTab,
-                                                globalIndex,
-                                                "awayHasArrow",
-                                                (m.awayHasArrow ? "" : "1") as any
-                                              )
-                                            }
-                                            title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
+                                            onClick={() => handlePickArrow(globalIndex, true)}
+                                            title="နှိပ်ရင် ↑ ဤအသင်း (ပေါ်အသင်း) ဘက်သို့ ရောက်မည်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              m.awayHasArrow && m.awayOdds
-                                                ? "bg-sky-500/20 border-sky-400 text-sky-400"
-                                                : isLight
-                                                ? "border-slate-300 text-slate-400"
-                                                : "border-slate-700 text-slate-600"
+                                              isSet(m.arrowPicked) && m.awayHasArrow
+                                                ? "bg-sky-500/25 border-sky-400 text-sky-300"
+                                                : "border-dashed border-slate-600 text-slate-600 hover:text-slate-400"
                                             }`}
                                           >
                                             ↑
@@ -1859,7 +1895,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {m.awayHasArrow && m.awayOdds && (
+                                          {isSet(m.arrowPicked) && m.awayHasArrow && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
