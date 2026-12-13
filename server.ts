@@ -654,13 +654,20 @@ Thoroughly and meticulously parse EVERY single match visible in this ${sheetType
 - time: Match time (e.g. 12:15, 02:30, 10-12-2026 12:15 AM).
 - homeTeam: Exact Home team name (Burmese or English as written).
 - awayTeam: Exact Away team name (Burmese or English as written).
-- handicap: Body 1 / Handicap line, printed under the team with no arrow (e.g. "1 -70", "= -35", "2 +50", "-0.5", "0/0.5"). Preserve the exact Burmese or decimal notation shown.
-- awayOdds: Body 2 — the price printed NEXT TO the team that has an "↑" AFTER its name (e.g. "1 +50", "2 +30"). If no arrow appears anywhere in the row, put Body 2 here anyway.
+- handicap: Body 1 — the LEFT "Body" column, printed on the SAME SIDE as the arrow. It belongs to the team carrying the "↑" (e.g. "1 -70", "= -35", "2 +50", "-0.5", "0/0.5"). Preserve the exact Burmese or decimal notation shown. This cell is often blank for rows whose arrow is on the right side.
+- awayOdds: Body 2 — the RIGHT "Body" column, printed on the side WITHOUT the arrow. It belongs to the team that has NO "↑" (e.g. "1 +50", "2 +30"). This cell is often blank for rows whose arrow is on the left side.
 - goalLine: The "G ↑" column — the FAR-LEFT column of the sheet (e.g. "3 -50", "3 =", "2 -"). It belongs to the team marked with "↑". REQUIRED: "" only when that cell is visually empty.
 - goalDown: The "G ↓" column — the FAR-RIGHT column of the sheet (e.g. "3 +30", "3 -", "2 +90"). It belongs to the OTHER team (the one without "↑"). REQUIRED: "" only when that cell is visually empty.
 - overOdds / underOdds: This sheet has NO separate Over/Under column — always return "".
-- awayHasArrow: true when that row has an "↑" AFTER a team name, otherwise false.
+- awayHasArrow: true when the AWAY team (right-hand team cell) carries the "↑", otherwise false. Only one of the two teams per row carries an arrow.
 - prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: ONLY for updated sheets.
+
+THE COLUMN ORDER IS FIXED — read the sheet strictly left to right:
+  G ↑ | Body | ↑ team | time | team | Body | G ↓
+The arrow is printed to the LEFT of its team name and marks which side the prices belong to:
+  - ↑ on the LEFT team → that team is the HOME team; it owns the LEFT Body (handicap) and the far-left G ↑. The other team is AWAY and owns the RIGHT Body (awayOdds) and the far-right G ↓.
+  - ↑ on the RIGHT team → that team is the AWAY team; it owns the RIGHT Body (awayOdds) and the far-right G ↓. The left team is HOME and owns the LEFT Body (handicap) and the far-left G ↑.
+Note also that a row's left Body and right Body are never the same cell, and one of them is usually blank.
 
 EVERY ROW MUST CONTAIN ALL OF THESE KEYS: time, homeTeam, awayTeam, handicap, goalLine, goalDown, awayOdds, awayHasArrow, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
 Omitting a key is worse than returning "": a missing key is treated as a bug. Always read BOTH the far-left G ↑ and the far-right G ↓ for every single row.
@@ -674,9 +681,19 @@ READING THE PRICE-UPDATE MARKUP (very important):
 CRITICAL ACCURACY RULES:
 - Never swap Home and Away teams or swap Body (Handicap) with Goal Line (G).
 - Preserve signs (+, -, =) accurately.
-- The "↑" sits immediately AFTER a team name (e.g. "အယ်ခမာ": "↑" after it). That team owns Body 2.
+- The "↑" sits immediately BEFORE its team's name (e.g. "↑အယ်ခမာ" — the arrow is printed to the LEFT of the team). That team owns the LEFT Body column (handicap) and the far-left "G ↑" (goalLine). The team WITHOUT the arrow owns the RIGHT Body column (awayOdds) and the far-right "G ↓" (goalDown).
+- Because the arrow already tells you which side carries the price, the opposite Body cell of that row is normally BLANK. Never invent a value for a blank Body cell and never copy a Body value across to the other side.
 - The far-left "G ↑" value and the far-right "G ↓" value are DIFFERENT numbers for the same row. Never copy G ↑ into overOdds/underOdds, and never leave goalDown empty when the sheet shows a value.
-- Read the row from LEFT to RIGHT and from RIGHT to LEFT separately: the far-right "G ↓" column is the narrowest column of the sheet and is easy to skip. For a row like "အယ်ခမာ | 3 -50 | 1 -70 | 1 +50 | 3 +30" the answer is goalLine="3 -50", handicap="1 -70", awayOdds="1 +50", goalDown="3 +30".
+- Read the row from LEFT to RIGHT and from RIGHT to LEFT separately: the far-right "G ↓" column is the narrowest column of the sheet and is easy to skip.
+  Worked examples (exact column order: G ↑ | Body | ↑ team | time | team | Body | G ↓):
+    "3 -50 | 1 -70 | ↑အယ်ခမာ | 12:15 | စတမ်းဂရုပ် | 1 +50 | 3 +30"
+      → arrow on the LEFT team, so: homeTeam="အယ်ခမာ", awayTeam="စတမ်းဂရုပ်",
+        goalLine="3 -50", handicap="1 -70", awayOdds="1 +50", goalDown="3 +30", awayHasArrow=false
+    "3 +60 | = -60 | ↑မာဆေး | 12:15 | ဆယ်တာဘိဂို | = +40 | 3 -80"
+      → goalLine="3 +60", handicap="= -60", awayOdds="= +40", goalDown="3 -80"
+    "3 -10 | 1 -50 | ဘီလီစတုန်း | 12:15 | ပွဲလှ | ↑ 1 +30 | 3 -10"  (arrow on the RIGHT team)
+      → arrow on ပွဲလှ, so: homeTeam="ဘီလီစတုန်း", awayTeam="ပွဲလှ",
+        goalLine="3 -10", handicap="1 -50", awayOdds="1 +30", goalDown="3 -10", awayHasArrow=true
 - Return ONLY valid JSON with key "scannedMatches".`;
 
       let rawResponseText = "";
