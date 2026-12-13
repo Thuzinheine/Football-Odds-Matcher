@@ -861,16 +861,6 @@ export default function App() {
 
   const isLight = theme === "light";
 
-  const groupByDefaultLeague = (matches: ScannedMatch[]) => {
-    const groups: { [league: string]: Array<{ match: ScannedMatch; globalIndex: number }> } = {};
-    matches.forEach((m, globalIndex) => {
-      const l = m.league?.trim() || (language === "mm" ? "အထွေထွေလိဂ် (General League)" : "General League");
-      if (!groups[l]) groups[l] = [];
-      groups[l].push({ match: m, globalIndex });
-    });
-    return groups;
-  };
-
   const currentScannedList = scanSubTab === "local" ? localScanned : onlineScanned;
   const currentReferenceImage = scanSubTab === "local" ? localImage : onlineImage;
 
@@ -1670,18 +1660,17 @@ export default function App() {
 
                     <div className="w-full overflow-x-auto">
                       <table className="w-full min-w-[840px] text-left text-sm border-collapse table-fixed">
-                        {/* Column order: အချိန် | Home | Away | Body1 | Body2 | G↑ | G↓
-                            The four price columns share identical widths so the
-                            values line up; widths must total 100%. */}
+                        {/* The edit grid mirrors the view grid column for column;
+                            only the trailing Del column is carved out of it. */}
                         <colgroup>
                           {isEditMode ? (
                             <>
-                              {/* 9 + 18 + 18 + 11 + 11 + 12 + 12 + 4 = 95 (+ borders) */}
-                              <col className="w-[9%]" />
+                              {/* 8 + 18 + 18 + 12 + 12 + 12 + 12 + 4 = 96 (+ borders) */}
+                              <col className="w-[8%]" />
                               <col className="w-[18%]" />
                               <col className="w-[18%]" />
-                              <col className="w-[11%]" />
-                              <col className="w-[11%]" />
+                              <col className="w-[12%]" />
+                              <col className="w-[12%]" />
                               <col className="w-[12%]" />
                               <col className="w-[12%]" />
                               <col className="w-[4%]" />
@@ -1720,21 +1709,10 @@ export default function App() {
                           </tr>
                         </thead>
                         <tbody>
-                          {Object.entries(groupByDefaultLeague(currentScannedList)).map(([leagueName, entries]) => (
-                            <React.Fragment key={leagueName}>
-                              <tr
-                                className={`font-bold text-center ${
-                                  isLight ? "bg-slate-200 text-slate-900" : "bg-slate-800 text-emerald-300"
-                                }`}
-                              >
-                                <td
-                                  colSpan={isEditMode ? 8 : 7}
-                                  className="py-3 px-4 border border-slate-700/30 text-sm tracking-wide"
-                                >
-                                  {leagueName}
-                                </td>
-                              </tr>
-                              {entries.map(({ match: m, globalIndex }) => {
+                          {/* Rows are listed flat, in sheet order — the printed
+                              sheet has no league separator rows, so neither
+                              does the table. */}
+                          {currentScannedList.map((m, globalIndex) => {
                                 const inputClass = `w-full bg-transparent text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
                                   isLight ? "text-slate-900" : "text-slate-100"
                                 }`;
@@ -1785,33 +1763,15 @@ export default function App() {
                                     </td>
                                     <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
                                       {isEditMode ? (
-                                        <div className="space-y-1">
-                                          <input
-                                            type="text"
-                                            value={m.homeTeam}
-                                            placeholder="Home team"
-                                            onChange={(e) =>
-                                              handleMatchFieldChange(
-                                                scanSubTab,
-                                                globalIndex,
-                                                "homeTeam",
-                                                e.target.value
-                                              )
-                                            }
-                                            className={inputClass}
-                                          />
-                                          <input
-                                            type="text"
-                                            value={m.league || ""}
-                                            placeholder="League"
-                                            onChange={(e) =>
-                                              handleMatchFieldChange(scanSubTab, globalIndex, "league", e.target.value)
-                                            }
-                                            className={`w-full bg-transparent text-xs focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
-                                              isLight ? "text-slate-500" : "text-slate-400"
-                                            }`}
-                                          />
-                                        </div>
+                                        <input
+                                          type="text"
+                                          value={m.homeTeam}
+                                          placeholder="Home team"
+                                          onChange={(e) =>
+                                            handleMatchFieldChange(scanSubTab, globalIndex, "homeTeam", e.target.value)
+                                          }
+                                          className={`${inputClass} text-center`}
+                                        />
                                       ) : (
                                         <span>{m.homeTeam || "-"}</span>
                                       )}
@@ -2072,8 +2032,6 @@ export default function App() {
                                   </tr>
                                 );
                               })}
-                            </React.Fragment>
-                          ))}
                         </tbody>
                       </table>
                     </div>
