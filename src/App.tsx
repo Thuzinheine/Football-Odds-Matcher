@@ -118,7 +118,8 @@ function safeSetLocalStorage(key: string, value: string) {
 /**
  * Every sheet column becomes a defined string. Fields the model skipped would
  * otherwise be `undefined` and render as an empty cell with no "-" fallback.
- * The sheet has no Over/Under columns, so those are always cleared.
+ * Printed sheets have no Over/Under columns; online screenshots do, and their
+ * values are kept so the comparison view can match on them.
  */
 function normalizeRows(rows: any): ScannedMatch[] {
   if (!Array.isArray(rows)) return [];
@@ -133,8 +134,8 @@ function normalizeRows(rows: any): ScannedMatch[] {
     awayHasArrow: r?.awayHasArrow === true || r?.awayHasArrow === "true",
     goalLine: r?.goalLine || "",
     goalDown: r?.goalDown || "",
-    overOdds: "",
-    underOdds: "",
+    overOdds: r?.overOdds || "",
+    underOdds: r?.underOdds || "",
     prevHandicap: r?.prevHandicap || "",
     prevAwayOdds: r?.prevAwayOdds || "",
     prevGoalLine: r?.prevGoalLine || "",
@@ -1787,7 +1788,7 @@ export default function App() {
                                             }
                                             title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              !m.awayHasArrow && (m.handicap || m.goalLine)
+                                              !m.awayHasArrow && m.awayOdds
                                                 ? "bg-sky-500/20 border-sky-400 text-sky-400"
                                                 : isLight
                                                 ? "border-slate-300 text-slate-400"
@@ -1808,7 +1809,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {!m.awayHasArrow && (m.handicap || m.goalLine) && (
+                                          {!m.awayHasArrow && m.awayOdds && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
@@ -1837,7 +1838,7 @@ export default function App() {
                                             }
                                             title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              m.awayHasArrow && (m.awayOdds || m.goalDown)
+                                              m.awayHasArrow && m.awayOdds
                                                 ? "bg-sky-500/20 border-sky-400 text-sky-400"
                                                 : isLight
                                                 ? "border-slate-300 text-slate-400"
@@ -1858,7 +1859,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {m.awayHasArrow && (m.awayOdds || m.goalDown) && (
+                                          {m.awayHasArrow && m.awayOdds && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"

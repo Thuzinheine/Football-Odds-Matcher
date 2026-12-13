@@ -648,8 +648,8 @@ async function startServer() {
         return res.status(400).json({ error: "Please provide image or text to scan." });
       }
 
-      const prompt = `You are an expert sports betting OCR parser specializing in traditional Burmese football odds sheets (ကြေးစာရွက်) and online betting platform screenshots (such as 555mix, ibet789, sbobet, etc.).
-Thoroughly and meticulously parse EVERY single match visible in this ${sheetType.toUpperCase()} sheet:
+      const localPrompt = `You are an expert sports betting OCR parser specializing in traditional Burmese football odds sheets (ကြေးစာရွက်).
+Thoroughly and meticulously parse EVERY single match visible in this printed LOCAL sheet:
 - league: Exact tournament/league name (e.g. UEFA Champions League, English Premier League, Indonesian Super League).
 - time: Match time (e.g. 12:15, 02:30, 10-12-2026 12:15 AM).
 - homeTeam: Exact Home team name (Burmese or English as written).
@@ -704,6 +704,52 @@ CRITICAL ACCURACY RULES:
       → arrow on ပွဲလှ, so: homeTeam="ဘီလီစတုန်း", awayTeam="ပွဲလှ",
         goalLine="3 -10", handicap="1 -50", awayOdds="1 +30", goalDown="3 -10", awayHasArrow=true
 - Return ONLY valid JSON with key "scannedMatches".`;
+
+      /**
+       * Online betting sites lay a fixture out completely differently from the
+       * printed Burmese sheet: no "↑" arrow, no left G column, and each fixture
+       * takes TWO stacked lines. The printed-sheet prompt above does not apply.
+       */
+      const onlinePrompt = `You are an expert sports betting OCR parser. Parse EVERY fixture visible in this ONLINE betting-site screenshot.
+The site lists each fixture as a PAIR of stacked lines inside a dark block:
+
+  line 1 (teams):   [home team name]            [Body value]            [away team name]        [goal value?]
+  line 2 (goals):   Over                        [Over/Under value]      Under
+
+A real example:
+  "လာဇီယို                     (blank)                       ရှီးအား                    = -65"
+  "Over                        3 +10                         Under"
+
+Field mapping — read the TEAMS line and the GOALS line separately:
+- league: the tournament title printed on its own banded row (e.g. "Italy Serie A", "English Premier League").
+  It applies to every fixture below it until the next league row appears. Dots/clock icons are decoration, ignore them.
+- time: the "ပွဲချိန် :" line directly under the league row (e.g. "13-12-2026 6:00 PM"). Keep it exactly as printed.
+- homeTeam: the LEFT team name. awayTeam: the RIGHT team name.
+- handicap: Body 1 / Handicap — the number sitting BETWEEN the two team names on the TEAMS line
+  (e.g. "1 -55", "1 +65", "2 +65"). This is the main handicap, printed in yellow. REQUIRED: "" only when that gap is genuinely empty.
+- overOdds: the number in the middle of the GOALS line, on the "Over" row (e.g. "3 +10", "2 -25", "3 -55"). REQUIRED: "" only when blank.
+- underOdds: this site prints the literal word "Under" with no number — always return "".
+- goalLine / goalDown: this site has NO "G ↑" / "G ↓" columns. HOWEVER, a fixture occasionally shows ONE extra number
+  on the far RIGHT of its TEAMS line, aligned with the league band (e.g. "= -65", "= -30", "= +20"). Put that value in goalDown.
+  Leave both goalLine and goalDown as "" when no such number is printed.
+- awayHasArrow: this site has NO arrows at all — always return false.
+- prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: always "" (online screenshots show only current prices).
+
+EVERY ROW MUST CONTAIN ALL OF THESE KEYS: league, time, homeTeam, awayTeam, handicap, awayOdds, awayHasArrow,
+goalLine, goalDown, overOdds, underOdds, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
+Set awayOdds to "" — this site has no Body 2 column.
+
+CRITICAL ACCURACY RULES:
+- Never swap the left and right team names.
+- Do not lose the league title or the "ပွဲချိန် :" time line.
+- "Over" and "Under" are row labels, NOT team names — never put them in homeTeam/awayTeam.
+- Preserve signs (+, -, =) exactly.
+- Read every fixture in the screenshot; do not stop halfway.
+- Return ONLY valid JSON with key "scannedMatches".`;
+
+      /** Printed sheets and betting-screen screenshots share only the league,
+       *  time and team names, so each layout gets its own instructions. */
+      const prompt = sheetType === "online" ? onlinePrompt : localPrompt;
 
       let rawResponseText = "";
 
@@ -807,8 +853,9 @@ CRITICAL ACCURACY RULES:
         awayHasArrow: r?.awayHasArrow === true || r?.awayHasArrow === "true",
         goalLine: r?.goalLine ?? "",
         goalDown: r?.goalDown ?? "",
-        overOdds: "",
-        underOdds: "",
+        // Online screenshots carry a real Over/Under row; printed sheets do not.
+        overOdds: sheetType === "online" ? r?.overOdds ?? "" : "",
+        underOdds: sheetType === "online" ? r?.underOdds ?? "" : "",
         prevHandicap: r?.prevHandicap ?? "",
         prevAwayOdds: r?.prevAwayOdds ?? "",
         prevGoalLine: r?.prevGoalLine ?? "",
