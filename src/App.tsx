@@ -861,6 +861,18 @@ export default function App() {
 
   const isLight = theme === "light";
 
+  /** Rows are displayed grouped under their league header, in the order the
+   *  sheet prints them. */
+  const groupByDefaultLeague = (matches: ScannedMatch[]) => {
+    const groups: { [league: string]: Array<{ match: ScannedMatch; globalIndex: number }> } = {};
+    matches.forEach((match, globalIndex) => {
+      const league = match.league?.trim() || (language === "mm" ? "အထွေထွေလိဂ်" : "General League");
+      if (!groups[league]) groups[league] = [];
+      groups[league].push({ match, globalIndex });
+    });
+    return groups;
+  };
+
   const currentScannedList = scanSubTab === "local" ? localScanned : onlineScanned;
   const currentReferenceImage = scanSubTab === "local" ? localImage : onlineImage;
 
@@ -1660,33 +1672,18 @@ export default function App() {
 
                     <div className="w-full overflow-x-auto">
                       <table className="w-full min-w-[840px] text-left text-sm border-collapse table-fixed">
-                        {/* The edit grid mirrors the view grid column for column;
-                            only the trailing Del column is carved out of it. */}
+                        {/* One grid for both modes: entering or leaving edit
+                            mode must not shift a single column, so the widths
+                            never depend on isEditMode. */}
                         <colgroup>
-                          {isEditMode ? (
-                            <>
-                              {/* 8 + 18 + 18 + 12 + 12 + 12 + 12 + 4 = 96 (+ borders) */}
-                              <col className="w-[8%]" />
-                              <col className="w-[18%]" />
-                              <col className="w-[18%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[12%]" />
-                              <col className="w-[4%]" />
-                            </>
-                          ) : (
-                            <>
-                              {/* 9 + 19 + 19 + 13 + 13 + 13 + 14 = 100 */}
-                              <col className="w-[9%]" />
-                              <col className="w-[19%]" />
-                              <col className="w-[19%]" />
-                              <col className="w-[13%]" />
-                              <col className="w-[13%]" />
-                              <col className="w-[13%]" />
-                              <col className="w-[14%]" />
-                            </>
-                          )}
+                          {/* 9 + 19 + 19 + 13 + 13 + 13 + 14 = 100 */}
+                          <col className="w-[9%]" />
+                          <col className="w-[19%]" />
+                          <col className="w-[19%]" />
+                          <col className="w-[13%]" />
+                          <col className="w-[13%]" />
+                          <col className="w-[13%]" />
+                          <col className="w-[14%]" />
                         </colgroup>
                         <thead>
                           <tr
@@ -1703,16 +1700,27 @@ export default function App() {
                             <th className="py-3 px-2 border border-slate-700/30 text-center">Body 2</th>
                             <th className="py-3 px-2 border border-slate-700/30 text-center">G ↑</th>
                             <th className="py-3 px-2 border border-slate-700/30 text-center">G ↓</th>
-                            {isEditMode && (
-                              <th className="py-3 px-1 border border-slate-700/30 text-center">Del</th>
-                            )}
                           </tr>
                         </thead>
                         <tbody>
-                          {/* Rows are listed flat, in sheet order — the printed
-                              sheet has no league separator rows, so neither
-                              does the table. */}
-                          {currentScannedList.map((m, globalIndex) => {
+                          {Object.entries(groupByDefaultLeague(currentScannedList)).map(([leagueName, entries]) => (
+                            <React.Fragment key={leagueName}>
+                              {/* League header spans the whole grid. The column
+                                  tracks are identical in both modes, so
+                                  toggling edit mode never shifts a column. */}
+                              <tr
+                                className={`font-bold text-center ${
+                                  isLight ? "bg-slate-200 text-slate-900" : "bg-slate-800 text-emerald-300"
+                                }`}
+                              >
+                                <td
+                                  colSpan={7}
+                                  className="py-2.5 px-4 border border-slate-700/30 text-sm tracking-wide select-none"
+                                >
+                                  {leagueName}
+                                </td>
+                              </tr>
+                              {entries.map(({ match: m, globalIndex }) => {
                                 const inputClass = `w-full bg-transparent text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
                                   isLight ? "text-slate-900" : "text-slate-100"
                                 }`;
@@ -2018,11 +2026,17 @@ export default function App() {
                                         m.goalDown || <span className="opacity-40">-</span>
                                       )}
                                     </td>
+                                    {/* The delete action floats over the last
+                                        cell instead of owning a column of its
+                                        own, so the grid stays fixed. The cell
+                                        must be positioned itself — `absolute`
+                                        would otherwise resolve against the
+                                        table and stack every button. */}
                                     {isEditMode && (
-                                      <td className="py-2.5 px-1 border border-slate-700/20 text-center">
+                                      <td className="relative w-0 p-0 border-0">
                                         <button
                                           onClick={() => handleDeleteMatchRow(scanSubTab, globalIndex)}
-                                          className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
+                                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
                                           title="Delete row"
                                         >
                                           <Trash2 className="w-4 h-4" />
@@ -2032,6 +2046,8 @@ export default function App() {
                                   </tr>
                                 );
                               })}
+                            </React.Fragment>
+                          ))}
                         </tbody>
                       </table>
                     </div>
