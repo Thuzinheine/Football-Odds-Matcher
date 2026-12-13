@@ -1,0 +1,2758 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect } from "react";
+import {
+  RefreshCw,
+  ArrowRightLeft,
+  FileText,
+  Image as ImageIcon,
+  Sparkles,
+  ShieldAlert,
+  TrendingUp,
+  Trash2,
+  ExternalLink,
+  LayoutDashboard,
+  ScanText,
+  Scale,
+  Settings as SettingsIcon,
+  Globe,
+  Moon,
+  Sun,
+  Key,
+  ChevronRight,
+  Menu,
+  X,
+  History,
+  CheckCheck,
+  Eye,
+  Pencil,
+  Plus,
+  Copy,
+  Check,
+  ZoomIn,
+  Zap
+} from "lucide-react";
+
+interface OddsDetail {
+  handicap: string;
+  homeOdds: string;
+  awayOdds: string;
+  goalLine?: string;
+  overOdds?: string;
+  underOdds?: string;
+}
+
+interface ScannedMatch {
+  league?: string;
+  time: string;
+  homeTeam: string;
+  awayTeam: string;
+  handicap: string;
+  homeOdds: string;
+  awayOdds: string;
+  goalLine?: string;
+  overOdds?: string;
+  underOdds?: string;
+  /**
+   * The sheet marks the away ("အပေါ်အသင်း") side of a fixture with an ↑ in
+   * front of the team name. `awayOdds` already holds that team's price, so the
+   * flag only decides whether the odds belong to the away side or the home one.
+   */
+  awayHasArrow?: boolean;
+  /** The sheet's right-hand progress column (G ↓). */
+  goalDown?: string;
+  /**
+   * Odds before the 5:30pm update. The source sheet strikes the old price
+   * through and writes the new one in red, so the app keeps both.
+   */
+  prevHandicap?: string;
+  prevHomeOdds?: string;
+  prevAwayOdds?: string;
+  prevGoalLine?: string;
+  prevGoalDown?: string;
+  prevOverOdds?: string;
+  prevUnderOdds?: string;
+}
+
+interface MatchComparison {
+  id: string;
+  time: string;
+  homeTeam: string;
+  awayTeam: string;
+  local: OddsDetail;
+  online: OddsDetail;
+  status: string;
+  hasDiscrepancy: boolean;
+  discrepancyNote: string;
+}
+
+interface ComparisonResult {
+  summary: string;
+  matches: MatchComparison[];
+}
+
+interface SavedHistoryItem {
+  id: string;
+  date: string;
+  summary: string;
+  count: number;
+  result: ComparisonResult;
+  localScanned: ScannedMatch[];
+  onlineScanned: ScannedMatch[];
+}
+
+// Only used for the OpenRouter / OpenAI-compatible provider, never for the Gemini API.
+const DEFAULT_OPENROUTER_MODEL = "google/gemini-3.8-flash";
+
+function safeSetLocalStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (err) {
+    console.warn(`Failed to save "${key}" to localStorage:`, err);
+  }
+}
+
+/**
+ * Every sheet column becomes a defined string. Fields the model skipped would
+ * otherwise be `undefined` and render as an empty cell with no "-" fallback.
+ * The sheet has no Over/Under columns, so those are always cleared.
+ */
+function normalizeRows(rows: any): ScannedMatch[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r: any) => ({
+    league: r?.league || "",
+    time: r?.time || "",
+    homeTeam: r?.homeTeam || "",
+    awayTeam: r?.awayTeam || "",
+    handicap: r?.handicap || "",
+    homeOdds: r?.homeOdds || "",
+    awayOdds: r?.awayOdds || "",
+    awayHasArrow: r?.awayHasArrow === true || r?.awayHasArrow === "true",
+    goalLine: r?.goalLine || "",
+    goalDown: r?.goalDown || "",
+    overOdds: "",
+    underOdds: "",
+    prevHandicap: r?.prevHandicap || "",
+    prevAwayOdds: r?.prevAwayOdds || "",
+    prevGoalLine: r?.prevGoalLine || "",
+    prevGoalDown: r?.prevGoalDown || "",
+  }));
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<"dashboard" | "scan" | "compare" | "history" | "settings">("dashboard");
+  const [scanSubTab, setScanSubTab] = useState<"local" | "online">("local");
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showReferenceImage, setShowReferenceImage] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  // Settings state (saved). Each provider keeps its own key so switching
+  // between Gemini and OpenRouter never overwrites the other key.
+  const [apiProvider, setApiProvider] = useState<"gemini" | "openrouter">("gemini");
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [openRouterApiKey, setOpenRouterApiKey] = useState("");
+  const [openRouterEndpoint, setOpenRouterEndpoint] = useState("https://openrouter.ai/api/v1/chat/completions");
+  const [openRouterModel, setOpenRouterModel] = useState(DEFAULT_OPENROUTER_MODEL);
+  const [language, setLanguage] = useState<"mm" | "en">("mm");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  // Scan speed preset: "fast" leads with the lite models, "balanced" is the
+  // default mix, "accurate" spends thinking tokens on hard-to-read photos.
+  const [scanMode, setScanMode] = useState<"fast" | "balanced" | "accurate">("balanced");
+
+  // Settings draft state (for OK / Cancel editing in Settings tab)
+  const [draftApiProvider, setDraftApiProvider] = useState<"gemini" | "openrouter">("gemini");
+  const [draftGeminiApiKey, setDraftGeminiApiKey] = useState("");
+  const [draftOpenRouterApiKey, setDraftOpenRouterApiKey] = useState("");
+  const [draftOpenRouterEndpoint, setDraftOpenRouterEndpoint] = useState("https://openrouter.ai/api/v1/chat/completions");
+  const [draftOpenRouterModel, setDraftOpenRouterModel] = useState(DEFAULT_OPENROUTER_MODEL);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [settingsSavedMsg, setSettingsSavedMsg] = useState<string | null>(null);
+  const [testLoading, setTestLoading] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const customApiKey = apiProvider === "openrouter" ? openRouterApiKey : geminiApiKey;
+  const draftApiKey = draftApiProvider === "openrouter" ? draftOpenRouterApiKey : draftGeminiApiKey;
+  const setDraftApiKey = (value: string) => {
+    if (draftApiProvider === "openrouter") {
+      setDraftOpenRouterApiKey(value);
+    } else {
+      setDraftGeminiApiKey(value);
+    }
+  };
+
+  // Input state (images kept in memory only so localStorage never overflows)
+  const [localImage, setLocalImage] = useState<string | null>(null);
+  const [onlineImage, setOnlineImage] = useState<string | null>(null);
+  const [localText, setLocalText] = useState("");
+  const [onlineText, setOnlineText] = useState("");
+
+  // Editable Scanned Data State
+  const [localScanned, setLocalScanned] = useState<ScannedMatch[]>([]);
+  const [onlineScanned, setOnlineScanned] = useState<ScannedMatch[]>([]);
+
+  const [loadingLocal, setLoadingLocal] = useState(false);
+  const [loadingOnline, setLoadingOnline] = useState(false);
+  const [loadingBoth, setLoadingBoth] = useState(false);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<ComparisonResult | null>(null);
+  const [comparisonFilter, setComparisonFilter] = useState<"all" | "discrepancy" | "matched">("all");
+  const [history, setHistory] = useState<SavedHistoryItem[]>([]);
+  const [localProgress, setLocalProgress] = useState(0);
+  const [onlineProgress, setOnlineProgress] = useState(0);
+  const [bothProgress, setBothProgress] = useState(0);
+  // Real elapsed time so a long scan looks like progress, not a hang.
+  const [scanElapsed, setScanElapsed] = useState(0);
+  const anyScanRunning = loadingLocal || loadingOnline || loadingBoth || compareLoading;
+
+  useEffect(() => {
+    if (!anyScanRunning) {
+      setScanElapsed(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setScanElapsed(0);
+    const interval = setInterval(() => setScanElapsed(Math.floor((Date.now() - startedAt) / 1000)), 500);
+    return () => clearInterval(interval);
+  }, [anyScanRunning]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (loadingLocal) {
+      setLocalProgress(15);
+      interval = setInterval(() => {
+        setLocalProgress((prev) => (prev >= 95 ? 95 : prev + 12));
+      }, 200);
+    } else {
+      setLocalProgress(100);
+      const timer = setTimeout(() => setLocalProgress(0), 300);
+      return () => clearTimeout(timer);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [loadingLocal]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (loadingOnline) {
+      setOnlineProgress(15);
+      interval = setInterval(() => {
+        setOnlineProgress((prev) => (prev >= 95 ? 95 : prev + 12));
+      }, 200);
+    } else {
+      setOnlineProgress(100);
+      const timer = setTimeout(() => setOnlineProgress(0), 300);
+      return () => clearTimeout(timer);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [loadingOnline]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (loadingBoth) {
+      setBothProgress(15);
+      interval = setInterval(() => {
+        setBothProgress((prev) => (prev >= 95 ? 95 : prev + 10));
+      }, 250);
+    } else {
+      setBothProgress(100);
+      const timer = setTimeout(() => setBothProgress(0), 300);
+      return () => clearTimeout(timer);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [loadingBoth]);
+
+  useEffect(() => {
+    // Clean up legacy oversized base64 image keys if present
+    localStorage.removeItem("odds_local_image");
+    localStorage.removeItem("odds_online_image");
+
+    const savedSettings = localStorage.getItem("odds_app_settings");
+    if (savedSettings) {
+      try {
+        const parsed = JSON.parse(savedSettings);
+        // Migrate the old single-key format to the per-provider keys.
+        const legacyKey = typeof parsed.customApiKey === "string" ? parsed.customApiKey : "";
+        const savedGeminiKey = typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : legacyKey;
+        const savedOpenRouterKey =
+          typeof parsed.openRouterApiKey === "string" ? parsed.openRouterApiKey : legacyKey;
+
+        if (parsed.apiProvider) {
+          setApiProvider(parsed.apiProvider);
+          setDraftApiProvider(parsed.apiProvider);
+        }
+        setGeminiApiKey(savedGeminiKey);
+        setDraftGeminiApiKey(savedGeminiKey);
+        setOpenRouterApiKey(savedOpenRouterKey);
+        setDraftOpenRouterApiKey(savedOpenRouterKey);
+        if (parsed.openRouterEndpoint) {
+          setOpenRouterEndpoint(parsed.openRouterEndpoint);
+          setDraftOpenRouterEndpoint(parsed.openRouterEndpoint);
+        }
+        if (parsed.openRouterModel) {
+          setOpenRouterModel(parsed.openRouterModel);
+          setDraftOpenRouterModel(parsed.openRouterModel);
+        }
+        if (parsed.language) setLanguage(parsed.language);
+        if (parsed.theme) setTheme(parsed.theme);
+        if (parsed.scanMode) setScanMode(parsed.scanMode);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const savedHistory = localStorage.getItem("odds_saved_history_tables_v3");
+    if (savedHistory) {
+      try {
+        setHistory(JSON.parse(savedHistory));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const savedLocalScanned = localStorage.getItem("odds_local_scanned");
+    if (savedLocalScanned) {
+      try {
+        setLocalScanned(normalizeRows(JSON.parse(savedLocalScanned)));
+      } catch {}
+    }
+    const savedOnlineScanned = localStorage.getItem("odds_online_scanned");
+    if (savedOnlineScanned) {
+      try {
+        setOnlineScanned(normalizeRows(JSON.parse(savedOnlineScanned)));
+      } catch {}
+    }
+    const savedLocalText = localStorage.getItem("odds_local_text");
+    if (savedLocalText) setLocalText(savedLocalText);
+    const savedOnlineText = localStorage.getItem("odds_online_text");
+    if (savedOnlineText) setOnlineText(savedOnlineText);
+  }, []);
+
+  const saveSettings = (
+    newSettings: Partial<{
+      apiProvider: "gemini" | "openrouter";
+      geminiApiKey: string;
+      openRouterApiKey: string;
+      openRouterEndpoint: string;
+      openRouterModel: string;
+      language: "mm" | "en";
+      theme: "dark" | "light";
+      scanMode: "fast" | "balanced" | "accurate";
+    }>
+  ) => {
+    const updated = {
+      apiProvider,
+      geminiApiKey,
+      openRouterApiKey,
+      openRouterEndpoint,
+      openRouterModel,
+      language,
+      theme,
+      scanMode,
+      ...newSettings,
+    };
+    if (newSettings.apiProvider !== undefined) setApiProvider(newSettings.apiProvider);
+    if (newSettings.geminiApiKey !== undefined) setGeminiApiKey(newSettings.geminiApiKey);
+    if (newSettings.openRouterApiKey !== undefined) setOpenRouterApiKey(newSettings.openRouterApiKey);
+    if (newSettings.openRouterEndpoint !== undefined) setOpenRouterEndpoint(newSettings.openRouterEndpoint);
+    if (newSettings.openRouterModel !== undefined) setOpenRouterModel(newSettings.openRouterModel);
+    if (newSettings.language !== undefined) setLanguage(newSettings.language);
+    if (newSettings.theme !== undefined) setTheme(newSettings.theme);
+    if (newSettings.scanMode !== undefined) setScanMode(newSettings.scanMode);
+
+    safeSetLocalStorage("odds_app_settings", JSON.stringify(updated));
+  };
+
+  const hasUnsavedApiChanges =
+    draftApiProvider !== apiProvider ||
+    draftGeminiApiKey !== geminiApiKey ||
+    draftOpenRouterApiKey !== openRouterApiKey ||
+    (draftApiProvider === "openrouter" &&
+      (draftOpenRouterEndpoint !== openRouterEndpoint || draftOpenRouterModel !== openRouterModel));
+
+  const handleSaveApiSettings = () => {
+    const cleanedEndpoint =
+      draftOpenRouterEndpoint.trim() || "https://openrouter.ai/api/v1/chat/completions";
+    const cleanedModel = draftOpenRouterModel.trim() || DEFAULT_OPENROUTER_MODEL;
+    setDraftOpenRouterEndpoint(cleanedEndpoint);
+    setDraftOpenRouterModel(cleanedModel);
+    saveSettings({
+      apiProvider: draftApiProvider,
+      geminiApiKey: draftGeminiApiKey.trim(),
+      openRouterApiKey: draftOpenRouterApiKey.trim(),
+      openRouterEndpoint: cleanedEndpoint,
+      openRouterModel: cleanedModel,
+    });
+    setDraftGeminiApiKey(draftGeminiApiKey.trim());
+    setDraftOpenRouterApiKey(draftOpenRouterApiKey.trim());
+    setSettingsSavedMsg(
+      language === "mm" ? "API ဆက်တင်ကို သိမ်းဆည်းပြီးပါပြီ။" : "API settings saved."
+    );
+    setTimeout(() => setSettingsSavedMsg(null), 2500);
+  };
+
+  const handleCancelApiSettings = () => {
+    setDraftApiProvider(apiProvider);
+    setDraftGeminiApiKey(geminiApiKey);
+    setDraftOpenRouterApiKey(openRouterApiKey);
+    setDraftOpenRouterEndpoint(openRouterEndpoint);
+    setDraftOpenRouterModel(openRouterModel);
+    setTestResult(null);
+    setSettingsSavedMsg(
+      language === "mm" ? "ပြင်ဆင်မှုကို ပယ်ဖျက်ပြီး မူလအတိုင်း ပြန်ထားပါပြီ။" : "Changes reverted."
+    );
+    setTimeout(() => setSettingsSavedMsg(null), 2000);
+  };
+
+  const handleTestConnection = async () => {
+    setTestLoading(true);
+    setTestResult(null);
+    try {
+      const response = await fetch("/api/test-connection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiProvider: draftApiProvider,
+          customApiKey: draftApiKey.trim(),
+          openRouterEndpoint: draftOpenRouterEndpoint,
+          openRouterModel: draftOpenRouterModel,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Connection test failed.");
+      setTestResult({ ok: true, message: data.message || "Connection successful." });
+    } catch (err: any) {
+      setTestResult({ ok: false, message: err.message || "Connection test failed." });
+    } finally {
+      setTestLoading(false);
+    }
+  };
+
+  const t = (key: string) => {
+    const dict: { [k: string]: { mm: string; en: string } } = {
+      appName: { mm: "ဘော်လုံးပွဲ ကြေးတိုက်စစ်", en: "Football Odds Matcher" },
+      appSub: { mm: "သပ်ရပ်သော ကြေးစာရွက် ဇယားစနစ်", en: "Clean Odds Sheet System" },
+      dash: { mm: "ပင်မ", en: "Dashboard" },
+      scan: { mm: "စကန်ရလဒ်", en: "Scan Result" },
+      compare: { mm: "တိုက်စစ်ဇယား", en: "Comparison" },
+      history: { mm: "မှတ်တမ်း", en: "History" },
+      settings: { mm: "ဆက်တင်", en: "Settings" },
+
+      localTitle: { mm: "၁။ Local ကြေးစာရွက် (Baseline)", en: "1. Local Odds Sheet (Baseline)" },
+      localSub: { mm: "အဓိက အတည်ပြုမည့် မူရင်းကြေးစာရွက်", en: "Primary reference baseline sheet" },
+      localUploadPrompt: { mm: "Local ပုံ သို့မဟုတ် Screenshot တင်ရန် (Click သို့မဟုတ် Ctrl+V)", en: "Upload Local image or paste (Ctrl+V)" },
+      localTextPlaceholder: { mm: "သို့မဟုတ် Local ကြေးစာသား/မှတ်စုများ ရိုက်ထည့်ပါ...", en: "Or type local odds notes..." },
+      scanLocalBtn: { mm: "Local ကြေး သီးသန့် Scan ဖတ်မည်", en: "Scan Local Sheet Only" },
+
+      onlineTitle: { mm: "၂။ Online Website ကြေးစာရွက်", en: "2. Online Website Odds Sheet" },
+      onlineSub: { mm: "တိုက်စစ်မည့် အင်တာနက်ဝဘ်ဆိုက် SS", en: "Website screenshot to compare" },
+      onlineUploadPrompt: { mm: "Online Website SS တင်ရန် (Click သို့မဟုတ် Ctrl+V)", en: "Upload Online SS or paste (Ctrl+V)" },
+      onlineTextPlaceholder: { mm: "သို့မဟုတ် Online ကြေးစာသား/မှတ်စုများ ရိုက်ထည့်ပါ...", en: "Or type online odds notes..." },
+      scanOnlineBtn: { mm: "Online ကြေး သီးသန့် Scan ဖတ်မည်", en: "Scan Online Sheet Only" },
+
+      scanBothBtn: { mm: "စာရွက်နှစ်ခုလုံး ပူးတွဲ Scan ဖတ်မည် (Scan Both)", en: "Scan Both Sheets Simultaneously" },
+
+      editMode: { mm: "Edit Mode (ပြင်ရန်)", en: "Edit Mode" },
+      viewMode: { mm: "View Mode (ကြည့်ရန်)", en: "View Mode" },
+      compareVerifiedBtn: { mm: "ဤစစ်ဆေးပြီးသား ဒေတာများကို တိုက်စစ်မည်", en: "Compare Verified Data" },
+      backToScan: { mm: "Scan ဇယားသို့ ပြန်သွားရန်", en: "Back to Scan" },
+      clearHistory: { mm: "မှတ်တမ်းအားလုံး ဖျက်မည်", en: "Clear All History" },
+      noHistory: { mm: "သိမ်းဆည်းထားသော မှတ်တမ်း မရှိသေးပါ။", en: "No saved history records." },
+      viewTable: { mm: "ဇယားကြည့်ရန်", en: "View Table" },
+
+      apiProviderLabel: { mm: "AI API Provider ရွေးချယ်ရန်", en: "Select AI API Provider" },
+      customApiKeyLabel: { mm: "Custom API Key ထည့်သွင်းရန်", en: "Custom API Key" },
+      languageLabel: { mm: "ဘာသာစကား (Language)", en: "Language" },
+      themeLabel: { mm: "အရောင်အသွေး (Theme Mode)", en: "Theme Mode" },
+      scanModeLabel: { mm: "Scan မြန်နှုန်း (Scan Speed)", en: "Scan Speed" },
+      scanModeFast: { mm: "မြန်ဆန်စွာ", en: "Fast" },
+      scanModeBalanced: { mm: "မျှတစွာ", en: "Balanced" },
+      scanModeAccurate: { mm: "တိကျစွာ", en: "Accurate" },
+      scanModeHelp: {
+        mm: "မြန်ဆန်စွာ = မော်ဒယ်သေးဖြင့် ဖတ်သည် (အမြန်ဆုံး၊ စာလုံးသေးလျှင် မှားနိုင်)။ မျှတစွာ = ပုံမှန် (အကြံပြုထားသည်)။ တိကျစွာ = ပိုစဉ်းစားစေသည် (နှေးသည်၊ ပုံမှုန်လျှင် သင့်တော်သည်)။",
+        en: "Fast = lite model, quickest (may misread tiny text). Balanced = recommended default. Accurate = more reasoning, slower, best for blurry photos.",
+      },
+      baselineSave: { mm: "မူလကြေး သိမ်းမည်", en: "Save Baseline" },
+      baselineSaved: {
+        mm: "မူလကြေးအဖြစ် သိမ်းဆည်းပြီးပါပြီ။ ယခု ပြန်စကန်ပါ။",
+        en: "Current prices saved as baseline. Now re-scan.",
+      },
+      baselineHelp: {
+        mm: "ပြန်စကန်မည့်အဆင့်တွင် ဤခလုတ်ကို နှိပ်ပြီးမှ ပြန်စကန်ပါ။ ကြေးပြောင်းသွားလျှင် မူလကြေးကို ခြစ်ပြပြီး အသစ်ကို အနီဖြင့် ပြပါမည်။",
+        en: "Press before re-scanning. Changed prices then show the old price struck through and the new one in red.",
+      },
+      clearChanges: { mm: "အပြောင်းအလဲ ရှင်းမည်", en: "Clear Changes" },
+      changedRows: { mm: "ကြေးပြောင်းသည့် ပွဲစဉ်", en: "changed fixtures" },
+      noChange: { mm: "မပြောင်းလဲပါ", en: "No changes" },
+    };
+
+    return dict[key] ? dict[key][language] || dict[key].en : key;
+  };
+
+  // Phone screenshots are often 3000px+ wide and several MB. Sending them raw
+  // costs upload time and Gemini tiles them into thousands of image tokens.
+  // Odds sheets are dense: the narrow "G ↓" column and the tiny team names get
+  // unreadable below ~3000px, so keep more resolution than a plain photo needs.
+  const MAX_SCAN_IMAGE_SIDE = 3072;
+
+  const optimizeScanImage = (file: File): Promise<string> =>
+    new Promise((resolve) => {
+      const fallbackToOriginal = () => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(file);
+      };
+
+      if (!file.type.startsWith("image/")) {
+        fallbackToOriginal();
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const longestSide = Math.max(img.naturalWidth, img.naturalHeight);
+        const needsResize = longestSide > MAX_SCAN_IMAGE_SIDE;
+        const needsReencode = needsResize || file.size > 1_500_000;
+        if (!needsReencode) {
+          URL.revokeObjectURL(objectUrl);
+          fallbackToOriginal();
+          return;
+        }
+        const scale = needsResize ? MAX_SCAN_IMAGE_SIDE / longestSide : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          fallbackToOriginal();
+          return;
+        }
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(objectUrl);
+        try {
+          resolve(canvas.toDataURL("image/jpeg", 0.95));
+        } catch {
+          fallbackToOriginal();
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        fallbackToOriginal();
+      };
+      img.src = objectUrl;
+    });
+
+  const applyScanImage = async (file: File, type: "local" | "online") => {
+    const dataUrl = await optimizeScanImage(file);
+    if (type === "local") {
+      setLocalImage(dataUrl);
+    } else {
+      setOnlineImage(dataUrl);
+    }
+  };
+
+  const readFileAsDataUrl = (file: File, type: "local" | "online") => {
+    void applyScanImage(file, type);
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, type: "local" | "online") => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    readFileAsDataUrl(file, type);
+    e.target.value = "";
+  };
+
+  const handleImagePaste = (e: React.ClipboardEvent, type: "local" | "online") => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          readFileAsDataUrl(file, type);
+          break;
+        }
+      }
+    }
+  };
+
+  const executeScan = async (image: string | null, text: string, type: "local" | "online") => {
+    const response = await fetch("/api/scan-sheet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image,
+        text,
+        type,
+        customApiKey,
+        apiProvider,
+        openRouterEndpoint,
+        openRouterModel,
+        scanMode,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Failed to scan ${type} sheet`);
+    if (data.scanDebug) {
+      console.info(`[scan ${type}] rows=${data.scanDebug.rows} G↑=${data.scanDebug.goalUpFilled} G↓=${data.scanDebug.goalDownFilled}`);
+      if (data.scanDebug.rows > 0 && data.scanDebug.goalDownFilled === 0) {
+        console.warn(`[scan ${type}] the model returned no G ↓ values at all — check the sheet or retry the scan.`);
+      }
+    }
+    return normalizeRows(data.scannedMatches);
+  };
+
+  const handleScanLocal = async () => {
+    if (!localImage && !localText.trim()) {
+      setError(
+        language === "mm"
+          ? "ကျေးဇူးပြု၍ Local ကြေးစာရွက် (ပုံ သို့မဟုတ် စာသား) ထည့်သွင်းပါ။"
+          : "Please provide Local odds sheet."
+      );
+      return;
+    }
+    setLoadingLocal(true);
+    setError(null);
+    try {
+      const matches = await executeScan(localImage, localText, "local");
+      setLocalScanned(matches);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(matches));
+      if (localText) safeSetLocalStorage("odds_local_text", localText);
+      setScanSubTab("local");
+      setActiveTab("scan");
+    } catch (err: any) {
+      setError(err.message || "Local Scan error");
+    } finally {
+      setLoadingLocal(false);
+    }
+  };
+
+  const handleScanOnline = async () => {
+    if (!onlineImage && !onlineText.trim()) {
+      setError(
+        language === "mm"
+          ? "ကျေးဇူးပြု၍ Online ကြေးစာရွက် (ပုံ သို့မဟုတ် စာသား) ထည့်သွင်းပါ။"
+          : "Please provide Online odds sheet."
+      );
+      return;
+    }
+    setLoadingOnline(true);
+    setError(null);
+    try {
+      const matches = await executeScan(onlineImage, onlineText, "online");
+      setOnlineScanned(matches);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(matches));
+      if (onlineText) safeSetLocalStorage("odds_online_text", onlineText);
+      setScanSubTab("online");
+      setActiveTab("scan");
+    } catch (err: any) {
+      setError(err.message || "Online Scan error");
+    } finally {
+      setLoadingOnline(false);
+    }
+  };
+
+  const handleScanBoth = async () => {
+    if ((!localImage && !localText.trim()) || (!onlineImage && !onlineText.trim())) {
+      setError(
+        language === "mm"
+          ? "Scan Both အတွက် Local နှင့် Online စာရွက်နှစ်ခုလုံး ပူးတွဲတင်ပေးရန် လိုအပ်ပါသည်။"
+          : "Scan Both requires both Local and Online sheets."
+      );
+      return;
+    }
+    setLoadingBoth(true);
+    setError(null);
+    try {
+      const [localMatches, onlineMatches] = await Promise.all([
+        executeScan(localImage, localText, "local"),
+        executeScan(onlineImage, onlineText, "online"),
+      ]);
+
+      setLocalScanned(localMatches);
+      setOnlineScanned(onlineMatches);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(localMatches));
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(onlineMatches));
+      if (localText) safeSetLocalStorage("odds_local_text", localText);
+      if (onlineText) safeSetLocalStorage("odds_online_text", onlineText);
+
+      setScanSubTab("local");
+      setActiveTab("scan");
+    } catch (err: any) {
+      setError(err.message || "Scan Both error");
+    } finally {
+      setLoadingBoth(false);
+    }
+  };
+
+  const handleCompareScanned = async () => {
+    if (localScanned.length === 0) {
+      setError(
+        language === "mm"
+          ? "Local Scan ဒေတာ မရှိသေးပါ။ Local ကို အရင် Scan ဖတ်ပါ။"
+          : "Please scan Local baseline first."
+      );
+      return;
+    }
+    if (onlineScanned.length === 0) {
+      setError(
+        language === "mm"
+          ? "Online Scan ဒေတာ မရှိသေးပါ။ Online ကိုပါ Scan ဖတ်ပြီးမှ တိုက်စစ်ပါ။"
+          : "Please scan Online website odds before comparing."
+      );
+      return;
+    }
+    setCompareLoading(true);
+    setError(null);
+
+    try {
+      const response = await fetch("/api/compare-scanned", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          localScanned,
+          onlineScanned,
+          customApiKey,
+          apiProvider,
+          openRouterEndpoint,
+          openRouterModel,
+          language,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Failed to compare");
+
+      setResult(data);
+      setActiveTab("compare");
+
+      const newHistoryItem: SavedHistoryItem = {
+        id: Date.now().toString(),
+        date: new Date().toLocaleString(),
+        summary: data.summary || "တိုက်စစ်ပြီးစီးပါပြီ",
+        count: data.matches?.length || 0,
+        result: data,
+        localScanned: [...localScanned],
+        onlineScanned: [...onlineScanned],
+      };
+      const updatedHistory = [newHistoryItem, ...history.slice(0, 19)];
+      setHistory(updatedHistory);
+      safeSetLocalStorage("odds_saved_history_tables_v3", JSON.stringify(updatedHistory));
+    } catch (err: any) {
+      setError(err.message || "Comparison error");
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
+  const handleMatchFieldChange = (
+    subTab: "local" | "online",
+    index: number,
+    field: keyof ScannedMatch,
+    value: string
+  ) => {
+    if (subTab === "local") {
+      const updated = [...localScanned];
+      updated[index] = { ...updated[index], [field]: value };
+      setLocalScanned(updated);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(updated));
+    } else {
+      const updated = [...onlineScanned];
+      updated[index] = { ...updated[index], [field]: value };
+      setOnlineScanned(updated);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
+    }
+  };
+
+  const handleAddMatchRow = (subTab: "local" | "online") => {
+    const blankRow: ScannedMatch = {
+      league: language === "mm" ? "အထွေထွေလိဂ် (General League)" : "General League",
+      time: "",
+      homeTeam: "",
+      awayTeam: "",
+      handicap: "",
+      homeOdds: "",
+      awayOdds: "",
+      goalLine: "",
+      overOdds: "",
+      underOdds: "",
+    };
+    if (subTab === "local") {
+      const updated = [...localScanned, blankRow];
+      setLocalScanned(updated);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(updated));
+    } else {
+      const updated = [...onlineScanned, blankRow];
+      setOnlineScanned(updated);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
+    }
+    setIsEditMode(true);
+  };
+
+  const handleDeleteMatchRow = (subTab: "local" | "online", index: number) => {
+    if (subTab === "local") {
+      const updated = localScanned.filter((_, i) => i !== index);
+      setLocalScanned(updated);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(updated));
+    } else {
+      const updated = onlineScanned.filter((_, i) => i !== index);
+      setOnlineScanned(updated);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
+    }
+  };
+
+  const clearScannedData = () => {
+    setLocalScanned([]);
+    setOnlineScanned([]);
+    setLocalImage(null);
+    setOnlineImage(null);
+    setLocalText("");
+    setOnlineText("");
+    localStorage.removeItem("odds_local_scanned");
+    localStorage.removeItem("odds_online_scanned");
+    localStorage.removeItem("odds_local_text");
+    localStorage.removeItem("odds_online_text");
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    localStorage.removeItem("odds_saved_history_tables_v3");
+  };
+
+  const handleCopyComparisonSummary = async () => {
+    if (!result) return;
+    const discrepantMatches = result.matches?.filter((m) => m.hasDiscrepancy) || [];
+    const lines = [
+      `📊 Football Odds Comparison (${new Date().toLocaleString()})`,
+      `Summary: ${result.summary}`,
+      "",
+      ...(discrepantMatches.length > 0
+        ? [
+            `⚠️ Discrepant Matches (${discrepantMatches.length}):`,
+            ...discrepantMatches.map(
+              (m, idx) =>
+                `${idx + 1}. [${m.time}] ${m.homeTeam} vs ${m.awayTeam}\n   Local: Body ${m.local?.handicap || "-"} (${m.local?.homeOdds || "-"}/${m.local?.awayOdds || "-"}) | G ${m.local?.goalLine || "-"}\n   Online: Body ${m.online?.handicap || "-"} (${m.online?.homeOdds || "-"}/${m.online?.awayOdds || "-"}) | G ${m.online?.goalLine || "-"}\n   Note: ${m.discrepancyNote}`
+            ),
+          ]
+        : ["✅ No major discrepancies found."]),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy:", err);
+    }
+  };
+
+  const isLight = theme === "light";
+
+  const groupByDefaultLeague = (matches: ScannedMatch[]) => {
+    const groups: { [league: string]: Array<{ match: ScannedMatch; globalIndex: number }> } = {};
+    matches.forEach((m, globalIndex) => {
+      const l = m.league?.trim() || (language === "mm" ? "အထွေထွေလိဂ် (General League)" : "General League");
+      if (!groups[l]) groups[l] = [];
+      groups[l].push({ match: m, globalIndex });
+    });
+    return groups;
+  };
+
+  const currentScannedList = scanSubTab === "local" ? localScanned : onlineScanned;
+  const currentReferenceImage = scanSubTab === "local" ? localImage : onlineImage;
+
+  /**
+   * The sheet prints an "↑" immediately to the RIGHT of the team name that owns
+   * Body 2. We render that arrow inline after the team name, so no extra column
+   * is needed — the arrow alone tells you which side carries the price.
+   */
+
+  /** Body 1 and Body 2 are printed in the same unit (e.g. "1 -70"), so a
+   *  price change is simply "did the text change?". */
+  const hasChange = (current?: string, previous?: string) => {
+    const a = (current || "").trim();
+    const b = (previous || "").trim();
+    return !!b && a !== b;
+  };
+
+  const TRACKED_FIELDS = ["handicap", "awayOdds", "goalLine", "goalDown"] as const;
+
+  const changedFields = (m: ScannedMatch) =>
+    TRACKED_FIELDS.filter((f) => hasChange(m[f], m[`prev${f[0].toUpperCase()}${f.slice(1)}` as keyof ScannedMatch] as string));
+
+  const changedCount = (list: ScannedMatch[]) => list.filter((m) => changedFields(m).length > 0).length;
+
+  const currentChangedCount = changedCount(currentScannedList);
+
+  /**
+   * Freezes the current prices as "before 5:30pm" and clears any old baseline,
+   * so the next scan can be compared against it. Call this before re-scanning.
+   */
+  const snapshotBaseline = (subTab: "local" | "online") => {
+    const list = subTab === "local" ? localScanned : onlineScanned;
+    const stamped = list.map((m) => ({
+      ...m,
+      prevHandicap: m.handicap,
+      prevAwayOdds: m.awayOdds,
+      prevGoalLine: m.goalLine,
+      prevGoalDown: m.goalDown,
+    }));
+    if (subTab === "local") {
+      setLocalScanned(stamped);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(stamped));
+    } else {
+      setOnlineScanned(stamped);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(stamped));
+    }
+    setToastMsg(t("baselineSaved"));
+    setTimeout(() => setToastMsg(null), 2600);
+  };
+
+  const clearChanges = (subTab: "local" | "online") => {
+    const list = subTab === "local" ? localScanned : onlineScanned;
+    const cleared = list.map(({ prevHandicap, prevHomeOdds, prevAwayOdds, prevGoalLine, prevGoalDown, prevOverOdds, prevUnderOdds, ...rest }) => rest);
+    if (subTab === "local") {
+      setLocalScanned(cleared);
+      safeSetLocalStorage("odds_local_scanned", JSON.stringify(cleared));
+    } else {
+      setOnlineScanned(cleared);
+      safeSetLocalStorage("odds_online_scanned", JSON.stringify(cleared));
+    }
+  };
+
+  return (
+    <div
+      className={`min-h-screen flex flex-col md:flex-row font-sans text-base transition-colors duration-200 ${
+        isLight
+          ? "bg-slate-50 text-slate-900"
+          : "bg-slate-950 text-slate-100 selection:bg-emerald-500 selection:text-slate-950"
+      }`}
+    >
+      {/* LEFT SIDEBAR MENU */}
+      <aside
+        className={`w-full md:w-72 border-r shrink-0 flex flex-col transition-colors duration-200 z-30 ${
+          isLight ? "bg-white border-slate-200 shadow-sm" : "bg-slate-900 border-slate-800"
+        }`}
+      >
+        <div
+          className={`p-5 border-b flex items-center justify-between ${
+            isLight ? "border-slate-200" : "border-slate-800/60"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-md shadow-emerald-500/20">
+              <ArrowRightLeft className="w-5 h-5 text-slate-950" />
+            </div>
+            <div>
+              <h1
+                className={`font-bold text-sm leading-tight ${
+                  isLight
+                    ? "text-slate-900"
+                    : "bg-gradient-to-r from-emerald-400 to-teal-200 bg-clip-text text-transparent"
+                }`}
+              >
+                {t("appName")}
+              </h1>
+              <span className="text-xs text-emerald-500 font-medium">{t("appSub")}</span>
+            </div>
+          </div>
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className={`md:hidden p-2 rounded-lg ${
+              isLight ? "bg-slate-100 text-slate-700" : "bg-slate-800 text-slate-200"
+            }`}
+          >
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
+        </div>
+
+        <nav className={`p-4 space-y-2.5 flex-1 ${mobileMenuOpen ? "block" : "hidden md:block"}`}>
+          <button
+            onClick={() => {
+              setActiveTab("dashboard");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "dashboard"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <LayoutDashboard className="w-5 h-5" />
+              <span>{t("dash")}</span>
+            </div>
+            <ChevronRight className="w-4 h-4 opacity-60" />
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("scan");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "scan"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <ScanText className="w-5 h-5" />
+              <span>{t("scan")}</span>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono ${
+                activeTab === "scan"
+                  ? "bg-slate-950/20 text-slate-950"
+                  : "bg-emerald-500/20 text-emerald-500"
+              }`}
+            >
+              {localScanned.length + onlineScanned.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("compare");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "compare"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <Scale className="w-5 h-5" />
+              <span>{t("compare")}</span>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono ${
+                activeTab === "compare"
+                  ? "bg-slate-950/20 text-slate-950"
+                  : "bg-amber-500/20 text-amber-500"
+              }`}
+            >
+              {result?.matches?.filter((m) => m.hasDiscrepancy).length || 0}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("history");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "history"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <History className="w-5 h-5" />
+              <span>{t("history")}</span>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono ${
+                activeTab === "history"
+                  ? "bg-slate-950/20 text-slate-950"
+                  : isLight
+                  ? "bg-slate-200 text-slate-700"
+                  : "bg-slate-700 text-slate-300"
+              }`}
+            >
+              {history.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("settings");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "settings"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <SettingsIcon className="w-5 h-5" />
+              <span>{t("settings")}</span>
+            </div>
+            <ChevronRight className="w-4 h-4 opacity-60" />
+          </button>
+        </nav>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top bar */}
+        <header
+          className={`px-8 py-4 flex items-center justify-between sticky top-0 z-20 backdrop-blur border-b ${
+            isLight ? "bg-white/90 border-slate-200" : "bg-slate-900/90 border-slate-800"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className={`text-sm font-bold uppercase tracking-wide ${
+                isLight ? "text-slate-700" : "text-slate-300"
+              }`}
+            >
+              {activeTab === "dashboard" && t("dash")}
+              {activeTab === "scan" && t("scan")}
+              {activeTab === "compare" && t("compare")}
+              {activeTab === "history" && t("history")}
+              {activeTab === "settings" && t("settings")}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span
+              className={`px-2.5 py-1 rounded-full font-medium ${
+                isLight ? "bg-slate-100 text-slate-600" : "bg-slate-800 text-slate-300"
+              }`}
+            >
+              {apiProvider === "openrouter" ? "OpenRouter" : "Google Gemini"}
+            </span>
+          </div>
+        </header>
+
+        {/* Content Body: the scan tab spans the full width so the odds table
+            fits without a horizontal scrollbar (only the table scrolls). */}
+        <main
+          className={`flex-1 min-w-0 p-6 md:p-10 w-full mx-auto space-y-8 ${
+            activeTab === "scan" ? "max-w-none" : "max-w-7xl"
+          }`}
+        >
+          {toastMsg && (
+            <div className="fixed bottom-6 right-6 z-50 rounded-xl px-4 py-3 text-sm font-medium shadow-lg border bg-emerald-500/15 border-emerald-500/40 text-emerald-400 animate-fadeIn">
+              ✓ {toastMsg}
+            </div>
+          )}
+          {error && (
+            <div
+              className={`rounded-2xl p-4 text-sm flex items-center justify-between gap-3 border ${
+                isLight
+                  ? "bg-red-50 border-red-200 text-red-700"
+                  : "bg-red-950/40 border-red-500/30 text-red-300"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <ShieldAlert className="w-5 h-5 text-red-500 shrink-0" />
+                <p>{error}</p>
+              </div>
+              <button
+                onClick={() => setError(null)}
+                className="p-1 rounded hover:bg-red-500/10"
+                aria-label="Dismiss error"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* TAB 1: DASHBOARD */}
+          {activeTab === "dashboard" && (
+            <div className="space-y-8 animate-fadeIn">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                {/* Local Upload */}
+                <div
+                  onPaste={(e) => handleImagePaste(e, "local")}
+                  className={`border rounded-3xl p-7 shadow-xl relative overflow-hidden transition-all duration-300 hover:shadow-2xl hover:border-emerald-500/60 ${
+                    isLight
+                      ? "bg-white border-emerald-500/30"
+                      : "bg-gradient-to-b from-slate-900/90 to-slate-950/90 border-emerald-500/40"
+                  }`}
+                >
+                  <div className="absolute top-0 right-0 bg-gradient-to-l from-emerald-500/30 to-teal-500/10 text-emerald-400 text-xs font-bold px-4 py-2 rounded-bl-2xl uppercase border-l border-b border-emerald-500/30 backdrop-blur-sm">
+                    {language === "mm" ? "Local Baseline (အတည်)" : "Local Baseline"}
+                  </div>
+                  <div className="flex items-center gap-3.5 mb-5">
+                    <div className="p-3 rounded-xl bg-emerald-500/10 text-emerald-500">
+                      <FileText className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+                        {t("localTitle")}
+                      </h3>
+                      <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                        {t("localSub")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`border-2 border-dashed rounded-xl p-6 text-center transition cursor-pointer relative ${
+                      isLight
+                        ? "border-slate-300 hover:border-emerald-500 bg-slate-50"
+                        : "border-slate-700 hover:border-emerald-500/50 bg-slate-950/40"
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "local")}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                    {localImage ? (
+                      <div className="space-y-2.5 relative z-10 pointer-events-none">
+                        <img
+                          src={localImage}
+                          alt="Local"
+                          className="max-h-40 mx-auto rounded object-contain border border-slate-700"
+                        />
+                        <div className="flex items-center justify-center gap-3 pointer-events-auto">
+                          <p className="text-sm text-emerald-500 font-medium">
+                            {language === "mm" ? "ပုံတင်ပြီးပါပြီ" : "Image uploaded"}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setLocalImage(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-xs bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                          >
+                            {language === "mm" ? "ပုံဖယ်ရန်" : "Remove"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 py-4">
+                        <ImageIcon className="w-8 h-8 mx-auto text-slate-400" />
+                        <p className={`text-sm font-medium ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                          {t("localUploadPrompt")}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4">
+                    <textarea
+                      value={localText}
+                      onChange={(e) => {
+                        setLocalText(e.target.value);
+                        safeSetLocalStorage("odds_local_text", e.target.value);
+                      }}
+                      placeholder={t("localTextPlaceholder")}
+                      rows={3}
+                      className={`w-full rounded-xl p-3.5 text-sm border transition resize-none ${
+                        isLight
+                          ? "bg-slate-50 border-slate-200 text-slate-900"
+                          : "bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="mt-5">
+                    <button
+                      onClick={handleScanLocal}
+                      disabled={loadingLocal || loadingBoth}
+                      className={`w-full py-4 rounded-2xl font-bold text-sm transition-all duration-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer shadow-lg relative overflow-hidden ${
+                        loadingLocal
+                          ? "bg-emerald-950/80 border-2 border-emerald-500 text-emerald-300 shadow-emerald-500/20 cursor-wait"
+                          : "bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-emerald-500/30 hover:scale-[1.01]"
+                      }`}
+                    >
+                      {loadingLocal ? (
+                        <>
+                          <div className="flex items-center gap-2.5">
+                            <Sparkles className="w-5 h-5 animate-spin text-emerald-400" />
+                            <span>{language === "mm" ? "Local စကန်ဖတ်နေသည်..." : "Scanning Local..."}</span>
+                            <span className="font-mono bg-emerald-500/20 px-2 py-0.5 rounded text-xs text-emerald-300">
+                              {localProgress}%
+                            </span>
+                            <span className="font-mono text-xs text-emerald-400/80">{scanElapsed}s</span>
+                          </div>
+                          <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-900 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-emerald-400 to-teal-300 transition-all duration-300"
+                              style={{ width: `${localProgress}%` }}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-2.5">
+                          <ScanText className="w-5 h-5" />
+                          <span>{t("scanLocalBtn")}</span>
+                        </div>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Online Upload */}
+                <div
+                  onPaste={(e) => handleImagePaste(e, "online")}
+                  className={`border rounded-3xl p-7 shadow-xl relative overflow-hidden transition-all duration-300 hover:shadow-2xl hover:border-sky-500/60 ${
+                    isLight
+                      ? "bg-white border-sky-500/30"
+                      : "bg-gradient-to-b from-slate-900/90 to-slate-950/90 border-sky-500/40"
+                  }`}
+                >
+                  <div className="absolute top-0 right-0 bg-gradient-to-l from-sky-500/30 to-blue-500/10 text-sky-400 text-xs font-bold px-4 py-2 rounded-bl-2xl uppercase border-l border-b border-sky-500/30 backdrop-blur-sm">
+                    Online Website
+                  </div>
+                  <div className="flex items-center gap-3.5 mb-5">
+                    <div className="p-3 rounded-xl bg-sky-500/10 text-sky-500">
+                      <ExternalLink className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+                        {t("onlineTitle")}
+                      </h3>
+                      <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                        {t("onlineSub")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`border-2 border-dashed rounded-xl p-6 text-center transition cursor-pointer relative ${
+                      isLight
+                        ? "border-slate-300 hover:border-sky-500 bg-slate-50"
+                        : "border-slate-700 hover:border-sky-500/50 bg-slate-950/40"
+                    }`}
+                  >
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(e, "online")}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                    {onlineImage ? (
+                      <div className="space-y-2.5 relative z-10 pointer-events-none">
+                        <img
+                          src={onlineImage}
+                          alt="Online"
+                          className="max-h-40 mx-auto rounded object-contain border border-slate-700"
+                        />
+                        <div className="flex items-center justify-center gap-3 pointer-events-auto">
+                          <p className="text-sm text-sky-500 font-medium">
+                            {language === "mm" ? "ပုံတင်ပြီးပါပြီ" : "Image uploaded"}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOnlineImage(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg text-xs bg-red-500/15 text-red-400 hover:bg-red-500/25"
+                          >
+                            {language === "mm" ? "ပုံဖယ်ရန်" : "Remove"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 py-4">
+                        <ImageIcon className="w-8 h-8 mx-auto text-slate-400" />
+                        <p className={`text-sm font-medium ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                          {t("onlineUploadPrompt")}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4">
+                    <textarea
+                      value={onlineText}
+                      onChange={(e) => {
+                        setOnlineText(e.target.value);
+                        safeSetLocalStorage("odds_online_text", e.target.value);
+                      }}
+                      placeholder={t("onlineTextPlaceholder")}
+                      rows={3}
+                      className={`w-full rounded-xl p-3.5 text-sm border transition resize-none ${
+                        isLight
+                          ? "bg-slate-50 border-slate-200 text-slate-900"
+                          : "bg-slate-950 border-slate-800 text-slate-100 focus:border-sky-500"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="mt-5">
+                    <button
+                      onClick={handleScanOnline}
+                      disabled={loadingOnline || loadingBoth}
+                      className={`w-full py-4 rounded-2xl font-bold text-sm transition-all duration-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer shadow-lg relative overflow-hidden ${
+                        loadingOnline
+                          ? "bg-sky-950/80 border-2 border-sky-500 text-sky-300 shadow-sky-500/20 cursor-wait"
+                          : "bg-sky-500 text-slate-950 hover:bg-sky-400 shadow-sky-500/30 hover:scale-[1.01]"
+                      }`}
+                    >
+                      {loadingOnline ? (
+                        <>
+                          <div className="flex items-center gap-2.5">
+                            <Sparkles className="w-5 h-5 animate-spin text-sky-400" />
+                            <span>{language === "mm" ? "Online စကန်ဖတ်နေသည်..." : "Scanning Online..."}</span>
+                            <span className="font-mono bg-sky-500/20 px-2 py-0.5 rounded text-xs text-sky-300">
+                              {onlineProgress}%
+                            </span>
+                            <span className="font-mono text-xs text-sky-400/80">{scanElapsed}s</span>
+                          </div>
+                          <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-900 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-sky-400 to-blue-300 transition-all duration-300"
+                              style={{ width: `${onlineProgress}%` }}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-2.5">
+                          <ScanText className="w-5 h-5" />
+                          <span>{t("scanOnlineBtn")}</span>
+                        </div>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Scan Both */}
+              <div className="flex justify-center pt-4">
+                <button
+                  onClick={handleScanBoth}
+                  disabled={loadingBoth || loadingLocal || loadingOnline}
+                  className={`px-10 py-4 rounded-2xl font-bold text-sm shadow-xl transition flex items-center gap-3 cursor-pointer ${
+                    loadingBoth
+                      ? "bg-gradient-to-r from-emerald-500/20 to-teal-500/20 border border-emerald-500/40 text-emerald-300 cursor-wait shadow-emerald-500/10"
+                      : "bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 hover:from-emerald-400 hover:to-teal-400 shadow-emerald-500/20"
+                  }`}
+                >
+                  {loadingBoth ? (
+                    <div className="flex items-center gap-2.5">
+                      <Sparkles className="w-5 h-5 animate-spin text-emerald-400" />
+                      <span>
+                        {language === "mm" ? "စာရွက်နှစ်ခုလုံး စကန်ဖတ်နေသည်..." : "Scanning Both Sheets..."}
+                      </span>
+                      <span className="font-mono bg-emerald-500/20 px-2 py-0.5 rounded text-xs text-emerald-300">
+                        {bothProgress}%
+                      </span>
+                      <span className="font-mono text-xs text-emerald-400/80">{scanElapsed}s</span>
+                    </div>
+                  ) : (
+                    <>
+                      <ScanText className="w-5 h-5" />
+                      {t("scanBothBtn")}
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: SCAN RESULT & SEAMLESS EDIT MODE */}
+          {activeTab === "scan" && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className={`font-bold text-lg ${isLight ? "text-slate-900" : "text-white"}`}>
+                    {language === "mm" ? "စကန်ဖတ်ထားသော ဇယား (Scan Result Table)" : "Scan Result Table"}
+                  </h2>
+                  <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {language === "mm"
+                      ? "စာရွက်မှားဖတ်မိပါက Edit Mode ဖွင့်ပြီး တိုက်ရိုက်ပြင်ဆင်/ထပ်ထည့်နိုင်သည်"
+                      : "Inspect parsed odds or switch to Edit Mode to refine rows"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {currentReferenceImage && (
+                    <button
+                      onClick={() => setShowReferenceImage(!showReferenceImage)}
+                      className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                        showReferenceImage
+                          ? "bg-sky-500 text-slate-950"
+                          : isLight
+                          ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                          : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                      }`}
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                      <span>{language === "mm" ? "မူရင်းပုံကြည့်ရန်" : "Reference Image"}</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={() => handleAddMatchRow(scanSubTab)}
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                      isLight
+                        ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                        : "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30"
+                    }`}
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{language === "mm" ? "ပွဲထည့်မည်" : "Add Match"}</span>
+                  </button>
+
+                  <button
+                    onClick={() => setIsEditMode(!isEditMode)}
+                    className={`px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition ${
+                      isEditMode
+                        ? "bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20"
+                        : isLight
+                        ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                        : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    {isEditMode ? <Eye className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+                    {isEditMode ? t("viewMode") : t("editMode")}
+                  </button>
+
+                  <button
+                    onClick={clearScannedData}
+                    title={language === "mm" ? "စကန်ဒေတာများ ဖျက်မည်" : "Clear Scanned Data"}
+                    className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition ${
+                      isLight
+                        ? "bg-red-100 text-red-700 hover:bg-red-200"
+                        : "bg-red-950/60 text-red-300 hover:bg-red-900/60 border border-red-500/30"
+                    }`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>{language === "mm" ? "ဖျက်မည်" : "Clear"}</span>
+                  </button>
+
+                  <div
+                    className={`p-1.5 rounded-2xl border flex items-center gap-1.5 ${
+                      isLight ? "bg-white border-slate-200" : "bg-slate-900 border-slate-800"
+                    }`}
+                  >
+                    <button
+                      onClick={() => setScanSubTab("local")}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                        scanSubTab === "local"
+                          ? "bg-emerald-500 text-slate-950 shadow-sm"
+                          : isLight
+                          ? "text-slate-700 hover:bg-slate-100"
+                          : "text-slate-300 hover:bg-slate-800"
+                      }`}
+                    >
+                      Local Baseline ({localScanned.length})
+                    </button>
+                    <button
+                      onClick={() => setScanSubTab("online")}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+                        scanSubTab === "online"
+                          ? "bg-sky-500 text-slate-950 shadow-sm"
+                          : isLight
+                          ? "text-slate-700 hover:bg-slate-100"
+                          : "text-slate-300 hover:bg-slate-800"
+                      }`}
+                    >
+                      Online Website ({onlineScanned.length})
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {showReferenceImage && currentReferenceImage && (
+                <div
+                  className={`border rounded-2xl p-4 ${
+                    isLight ? "bg-white border-slate-200" : "bg-slate-900 border-slate-800"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-sky-400">
+                      {scanSubTab === "local" ? "Local Baseline Image" : "Online Website Image"}
+                    </span>
+                    <button
+                      onClick={() => setShowReferenceImage(false)}
+                      className="text-xs text-slate-400 hover:text-slate-200"
+                    >
+                      {language === "mm" ? "ပိတ်ရန်" : "Close"}
+                    </button>
+                  </div>
+                  <img
+                    src={currentReferenceImage}
+                    alt="Reference"
+                    className="max-h-96 mx-auto rounded-lg object-contain border border-slate-700"
+                  />
+                </div>
+              )}
+
+              {currentScannedList.length === 0 ? (
+                <div
+                  className={`text-center py-20 rounded-2xl border ${
+                    isLight ? "bg-white border-slate-200" : "bg-slate-900/40 border-slate-800"
+                  }`}
+                >
+                  <ScanText className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+                  <p className={`text-base font-medium ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                    {language === "mm"
+                      ? "ဒေတာ မရှိသေးပါ။ Dashboard တွင် Scan ဖတ်ပါ (သို့) 'ပွဲထည့်မည်' ဖြင့် ကိုယ်တိုင်ထည့်ပါ။"
+                      : "No matches yet. Scan from Dashboard or click 'Add Match'."}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div
+                    className={`border rounded-2xl p-6 shadow-md overflow-hidden ${
+                      isLight ? "bg-white border-slate-200" : "bg-slate-900/90 border-slate-800"
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center justify-between mb-4 pb-3 border-b ${
+                        isLight ? "border-slate-200" : "border-slate-800"
+                      }`}
+                    >
+                      <h3
+                        className={`font-bold text-sm flex items-center gap-2.5 ${
+                          scanSubTab === "local" ? "text-emerald-500" : "text-sky-500"
+                        }`}
+                      >
+                        <FileText className="w-4 h-4" />
+                        {scanSubTab === "local" ? "Local Baseline Odds Sheet" : "Online Website Odds Sheet"}
+                      </h3>
+                      <span className="text-xs font-mono text-amber-500">
+                        {isEditMode
+                          ? language === "mm"
+                            ? "Edit Mode: cell များကို ကလစ်၍ ပြင်ဆင်နိုင်သည်"
+                            : "Seamless Editing Active"
+                          : language === "mm"
+                          ? "Clean View Mode"
+                          : "View Mode"}
+                      </span>
+                    </div>
+
+                    {/* Price-change toolbar: freeze today's prices, re-scan, then
+                        the changed rows are struck through and shown in red. */}
+                    <div
+                      className={`flex flex-wrap items-center gap-2 mb-3 p-2 rounded-xl border ${
+                        isLight ? "bg-slate-50 border-slate-200" : "bg-slate-950/60 border-slate-800"
+                      }`}
+                    >
+                      <button
+                        onClick={() => snapshotBaseline(scanSubTab)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-400 text-xs font-semibold hover:bg-amber-500/25 transition-colors"
+                        title={t("baselineHelp")}
+                      >
+                        <History className="w-3.5 h-3.5" />
+                        {t("baselineSave")}
+                      </button>
+                      <span
+                        className={`text-xs px-2.5 py-1.5 rounded-lg font-mono ${
+                          currentChangedCount > 0
+                            ? "bg-red-500/15 text-red-400 border border-red-500/40"
+                            : isLight
+                            ? "text-slate-500"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {currentChangedCount > 0
+                          ? `${currentChangedCount} ${t("changedRows")}`
+                          : t("noChange")}
+                      </span>
+                      {currentChangedCount > 0 && (
+                        <button
+                          onClick={() => clearChanges(scanSubTab)}
+                          className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors ${
+                            isLight
+                              ? "border-slate-300 text-slate-600 hover:bg-slate-100"
+                              : "border-slate-700 text-slate-400 hover:bg-slate-800"
+                          }`}
+                        >
+                          {t("clearChanges")}
+                        </button>
+                      )}
+                      <span className={`text-[11px] ml-auto hidden lg:block ${isLight ? "text-slate-400" : "text-slate-600"}`}>
+                        {t("baselineHelp")}
+                      </span>
+                    </div>
+
+                    <div className="w-full overflow-x-auto">
+                      <table className="w-full min-w-[760px] text-left text-sm border-collapse table-fixed">
+                        {/* Column order mirrors the printed sheet left→right:
+                            အချိန် | Home | Away | G↑ | Body1 | Body2 | G↓
+                            Widths must total 100% (minus the optional Del column),
+                            otherwise the table stops short of the card edge. */}
+                        <colgroup>
+                          <col className={isEditMode ? "w-[8%]" : "w-[9%]"} />
+                          <col className={isEditMode ? "w-[16%]" : "w-[18%]"} />
+                          {isEditMode ? (
+                            <>
+                              {/* Edit mode: 8 + 16 + 17 + 9 + 9 + 10 + 10 + 9 + 5 = 93 (+ borders) */}
+                              <col className="w-[17%]" />
+                              <col className="w-[9%]" />
+                              <col className="w-[9%]" />
+                              <col className="w-[10%]" />
+                              <col className="w-[10%]" />
+                              <col className="w-[9%]" />
+                              <col className="w-[5%]" />
+                            </>
+                          ) : (
+                            <>
+                              {/* View mode: 9 + 18 + 19 + 11 + 11 + 12 + 20 = 100 */}
+                              <col className="w-[19%]" />
+                              <col className="w-[11%]" />
+                              <col className="w-[11%]" />
+                              <col className="w-[12%]" />
+                              <col className="w-[20%]" />
+                            </>
+                          )}
+                        </colgroup>
+                        <thead>
+                          <tr
+                            className={`border-b ${
+                              isLight
+                                ? "bg-slate-100 text-slate-800 border-slate-300"
+                                : "bg-slate-950 text-slate-200 border-slate-700"
+                            }`}
+                          >
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">အချိန်</th>
+                            <th className="py-3 px-3 border border-slate-700/30">အိမ်ရှင် (Home)</th>
+                            <th className="py-3 px-3 border border-slate-700/30">ဧည့်သည် (Away)</th>
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">G ↑</th>
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">Body 1</th>
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">Body 2</th>
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">G ↓</th>
+                            {isEditMode && (
+                              <th className="py-3 px-1 border border-slate-700/30 text-center">Del</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries(groupByDefaultLeague(currentScannedList)).map(([leagueName, entries]) => (
+                            <React.Fragment key={leagueName}>
+                              <tr
+                                className={`font-bold text-center ${
+                                  isLight ? "bg-slate-200 text-slate-900" : "bg-slate-800 text-emerald-300"
+                                }`}
+                              >
+                                <td
+                                  colSpan={isEditMode ? 8 : 7}
+                                  className="py-3 px-4 border border-slate-700/30 text-sm tracking-wide"
+                                >
+                                  {leagueName}
+                                </td>
+                              </tr>
+                              {entries.map(({ match: m, globalIndex }) => {
+                                const inputClass = `w-full bg-transparent text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
+                                  isLight ? "text-slate-900" : "text-slate-100"
+                                }`;
+                                const bodyChanged = hasChange(m.handicap, m.prevHandicap);
+                                const priceChanged = hasChange(m.awayOdds, m.prevAwayOdds);
+                                const goalUpChanged = hasChange(m.goalLine, m.prevGoalLine);
+                                const goalDownChanged = hasChange(m.goalDown, m.prevGoalDown);
+                                return (
+                                  <tr
+                                    key={globalIndex}
+                                    className={`border-b border-slate-700/20 ${
+                                      isLight ? "hover:bg-slate-50" : "hover:bg-slate-800/40"
+                                    }`}
+                                  >
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono whitespace-nowrap ${
+                                        isLight ? "text-slate-600" : "text-slate-400"
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <input
+                                          type="text"
+                                          value={m.time}
+                                          onChange={(e) =>
+                                            handleMatchFieldChange(scanSubTab, globalIndex, "time", e.target.value)
+                                          }
+                                          className={`${inputClass} text-center font-mono`}
+                                        />
+                                      ) : (
+                                        <span>{m.time || "-"}</span>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
+                                      {isEditMode ? (
+                                        <div className="space-y-1">
+                                          <input
+                                            type="text"
+                                            value={m.homeTeam}
+                                            placeholder="Home team"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "homeTeam",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={inputClass}
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.league || ""}
+                                            placeholder="League"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "league", e.target.value)
+                                            }
+                                            className={`w-full bg-transparent text-xs focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : (
+                                        <span>{m.homeTeam || "-"}</span>
+                                      )}
+                                    </td>
+                                    <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
+                                      {isEditMode ? (
+                                        <div className="flex items-center gap-1">
+                                          {/* The sheet prints ↑ BEFORE the team name it
+                                              marks — keep that left-hand position. */}
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "awayHasArrow",
+                                                (m.awayHasArrow ? "" : "1") as any
+                                              )
+                                            }
+                                            title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
+                                            className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
+                                              m.awayHasArrow
+                                                ? "bg-sky-500/20 border-sky-400 text-sky-400"
+                                                : isLight
+                                                ? "border-slate-300 text-slate-400"
+                                                : "border-slate-700 text-slate-600"
+                                            }`}
+                                          >
+                                            ↑
+                                          </button>
+                                          <input
+                                            type="text"
+                                            value={m.awayTeam}
+                                            placeholder="Away team"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "awayTeam", e.target.value)
+                                            }
+                                            className={inputClass}
+                                          />
+                                        </div>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 min-w-0">
+                                          {m.awayHasArrow && (
+                                            <span
+                                              className="text-sky-400 font-bold leading-none shrink-0"
+                                              title="ကြေးရှိသော အပေါ်အသင်း"
+                                            >
+                                              ↑
+                                            </span>
+                                          )}
+                                          <span className="truncate">{m.awayTeam || "-"}</span>
+                                        </span>
+                                      )}
+                                    </td>
+                                    {/* G ↑ — left-hand progress column, owned by the ↑ side */}
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono text-amber-500 whitespace-nowrap ${
+                                        goalUpChanged ? "text-red-500 font-bold" : ""
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <div className="space-y-0.5">
+                                          <input
+                                            type="text"
+                                            value={m.goalLine || ""}
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "goalLine", e.target.value)
+                                            }
+                                            className="w-full bg-transparent text-center font-mono text-sm focus:outline-none focus:ring-1 focus:ring-amber-400 rounded px-1"
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.prevGoalLine || ""}
+                                            placeholder="မူလကြေး"
+                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "prevGoalLine",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : goalUpChanged ? (
+                                        <span className="inline-flex flex-col leading-tight">
+                                          <span className="line-through opacity-60 text-xs">{m.prevGoalLine}</span>
+                                          <span>{m.goalLine}</span>
+                                        </span>
+                                      ) : (
+                                        <span>{m.goalLine || "-"}</span>
+                                      )}
+                                    </td>
+                                    {/* Body 1 — မူလဂိုးလိုင်းကြေး; old price struck through, new one red */}
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono font-bold whitespace-nowrap ${
+                                        bodyChanged ? "text-red-500" : "text-emerald-500"
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <div className="space-y-0.5">
+                                          <input
+                                            type="text"
+                                            value={m.handicap}
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "handicap", e.target.value)
+                                            }
+                                            className="w-full bg-transparent text-center font-mono font-bold text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1"
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.prevHandicap || ""}
+                                            placeholder="မူလကြေး"
+                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "prevHandicap",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : bodyChanged ? (
+                                        <span className="inline-flex flex-col leading-tight">
+                                          <span className="line-through opacity-60 text-xs">{m.prevHandicap}</span>
+                                          <span>{m.handicap}</span>
+                                        </span>
+                                      ) : (
+                                        <span>{m.handicap || "-"}</span>
+                                      )}
+                                    </td>
+                                    {/* Body 2 — that team's price */}
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono whitespace-nowrap ${
+                                        priceChanged
+                                          ? "text-red-500 font-bold"
+                                          : isLight
+                                          ? "text-slate-900"
+                                          : "text-slate-100"
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <div className="space-y-0.5">
+                                          <input
+                                            type="text"
+                                            value={m.awayOdds}
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "awayOdds", e.target.value)
+                                            }
+                                            className={`${inputClass} text-center font-mono`}
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.prevAwayOdds || ""}
+                                            placeholder="မူလကြေး"
+                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "prevAwayOdds",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : priceChanged ? (
+                                        <span className="inline-flex flex-col leading-tight">
+                                          <span className="line-through opacity-60 text-xs">{m.prevAwayOdds}</span>
+                                          <span>{m.awayOdds}</span>
+                                        </span>
+                                      ) : (
+                                        <span>{m.awayOdds || "-"}</span>
+                                      )}
+                                    </td>
+                                    {/* G ↓ — right-hand progress column, owned by the home side */}
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono text-amber-500 whitespace-nowrap ${
+                                        goalDownChanged ? "text-red-500 font-bold" : ""
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <div className="space-y-0.5">
+                                          <input
+                                            type="text"
+                                            value={m.goalDown || ""}
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "goalDown", e.target.value)
+                                            }
+                                            className="w-full bg-transparent text-center font-mono text-xs focus:outline-none focus:ring-1 focus:ring-amber-400 rounded px-1"
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.prevGoalDown || ""}
+                                            placeholder="မူလကြေး"
+                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "prevGoalDown",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : goalDownChanged ? (
+                                        <span className="inline-flex flex-col leading-tight">
+                                          <span className="line-through opacity-60 text-xs">{m.prevGoalDown}</span>
+                                          <span>{m.goalDown}</span>
+                                        </span>
+                                      ) : (
+                                        m.goalDown || <span className="opacity-40">-</span>
+                                      )}
+                                    </td>
+                                    {isEditMode && (
+                                      <td className="py-2.5 px-1 border border-slate-700/20 text-center">
+                                        <button
+                                          onClick={() => handleDeleteMatchRow(scanSubTab, globalIndex)}
+                                          className="p-1.5 rounded-lg text-red-400 hover:bg-red-500/15"
+                                          title="Delete row"
+                                        >
+                                          <Trash2 className="w-4 h-4" />
+                                        </button>
+                                      </td>
+                                    )}
+                                  </tr>
+                                );
+                              })}
+                            </React.Fragment>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Proceed to Compare Button */}
+                  <div className="flex justify-center pt-4">
+                    <button
+                      onClick={handleCompareScanned}
+                      disabled={compareLoading}
+                      className="px-10 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-bold text-sm shadow-xl shadow-emerald-500/20 hover:from-emerald-400 hover:to-teal-400 transition disabled:opacity-50 flex items-center gap-3 cursor-pointer"
+                    >
+                      {compareLoading ? (
+                        <>
+                          <RefreshCw className="w-5 h-5 animate-spin" />
+                          {language === "mm" ? "ဒေတာများကို တိုက်စစ်နေပါပြီ..." : "Comparing verified data..."}
+                        </>
+                      ) : (
+                        <>
+                          <CheckCheck className="w-5 h-5" />
+                          {t("compareVerifiedBtn")}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: ODDS COMPARISON TABLE */}
+          {activeTab === "compare" && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-white"}`}>
+                    {t("compare")}
+                  </h2>
+                  <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {language === "mm"
+                      ? "Local Baseline နှင့် Online ကြေး နှိုင်းယှဉ်ချက်"
+                      : "Side-by-side comparison table"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  {result && (
+                    <button
+                      onClick={handleCopyComparisonSummary}
+                      className={`px-4 py-2 rounded-xl text-sm font-medium flex items-center gap-2 transition ${
+                        isLight
+                          ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                          : "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30"
+                      }`}
+                    >
+                      {copiedSummary ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      {copiedSummary
+                        ? language === "mm"
+                          ? "Copy ကူးပြီးပါပြီ"
+                          : "Copied"
+                        : language === "mm"
+                        ? "Summary Copy ကူးရန်"
+                        : "Copy Summary"}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setActiveTab("scan")}
+                    className={`px-4 py-2 rounded-xl text-sm transition ${
+                      isLight
+                        ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                        : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                    }`}
+                  >
+                    {t("backToScan")}
+                  </button>
+                </div>
+              </div>
+
+              {!result ? (
+                <div
+                  className={`text-center py-20 rounded-2xl border ${
+                    isLight ? "bg-white border-slate-200" : "bg-slate-900/40 border-slate-800"
+                  }`}
+                >
+                  <Scale className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+                  <p className={`text-base font-medium ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                    {language === "mm" ? "ရလဒ် မရှိသေးပါ။" : "No results yet."}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div
+                    className={`border rounded-2xl p-6 shadow-md ${
+                      isLight ? "bg-white border-slate-200" : "bg-slate-900/80 border-slate-800"
+                    }`}
+                  >
+                    <h3 className="text-sm font-semibold text-emerald-500 flex items-center gap-2.5 mb-3">
+                      <TrendingUp className="w-5 h-5" />
+                      {language === "mm" ? "AI ခြုံငုံသုံးသပ်ချက်" : "AI Summary"}
+                    </h3>
+                    <p
+                      className={`text-sm leading-relaxed p-4 rounded-xl border ${
+                        isLight
+                          ? "bg-slate-50 border-slate-200 text-slate-900"
+                          : "bg-slate-950/60 border-slate-800 text-slate-100"
+                      }`}
+                    >
+                      {result.summary}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`p-3.5 rounded-2xl border flex items-center justify-between gap-4 ${
+                      isLight ? "bg-white border-slate-200" : "bg-slate-900/40 border-slate-800"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      <span className={isLight ? "text-slate-600 font-medium" : "text-slate-400 font-medium"}>
+                        {language === "mm" ? "စစ်ထုတ်ရန်:" : "Filter:"}
+                      </span>
+                      <button
+                        onClick={() => setComparisonFilter("all")}
+                        className={`px-3.5 py-2 rounded-xl font-medium transition ${
+                          comparisonFilter === "all"
+                            ? "bg-emerald-500 text-slate-950 font-bold"
+                            : isLight
+                            ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                        }`}
+                      >
+                        {language === "mm" ? "အားလုံး" : "All"} ({result.matches?.length || 0})
+                      </button>
+                      <button
+                        onClick={() => setComparisonFilter("discrepancy")}
+                        className={`px-3.5 py-2 rounded-xl font-medium transition ${
+                          comparisonFilter === "discrepancy"
+                            ? "bg-amber-500 text-slate-950 font-bold"
+                            : isLight
+                            ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                        }`}
+                      >
+                        {language === "mm" ? "ကြေးဟ" : "Discrepant"} (
+                        {result.matches?.filter((m) => m.hasDiscrepancy).length || 0})
+                      </button>
+                      <button
+                        onClick={() => setComparisonFilter("matched")}
+                        className={`px-3.5 py-2 rounded-xl font-medium transition ${
+                          comparisonFilter === "matched"
+                            ? "bg-teal-500 text-slate-950 font-bold"
+                            : isLight
+                            ? "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                        }`}
+                      >
+                        {language === "mm" ? "ကြေးတူ" : "Matched"} (
+                        {result.matches?.filter((m) => !m.hasDiscrepancy).length || 0})
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`border rounded-2xl overflow-hidden shadow-md ${
+                      isLight ? "bg-white border-slate-200" : "bg-slate-900/80 border-slate-800"
+                    }`}
+                  >
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead>
+                          <tr
+                            className={`border-b ${
+                              isLight
+                                ? "bg-slate-100 text-slate-800 border-slate-200"
+                                : "bg-slate-950/80 text-slate-200 border-slate-800"
+                            }`}
+                          >
+                            <th className="py-4 px-4">{language === "mm" ? "အချိန်" : "Time"}</th>
+                            <th className="py-4 px-4">{language === "mm" ? "ပွဲစဉ် (Teams)" : "Match (Teams)"}</th>
+                            <th className="py-4 px-4 bg-emerald-500/10 text-emerald-500">Local Baseline</th>
+                            <th className="py-4 px-4 bg-sky-500/10 text-sky-500">Online Website</th>
+                            <th className="py-4 px-4">{language === "mm" ? "အခြေအနေ" : "Status"}</th>
+                            <th className="py-4 px-4">{language === "mm" ? "သုံးသပ်ချက်" : "Analysis"}</th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y ${isLight ? "divide-slate-200" : "divide-slate-800/50"}`}>
+                          {result.matches
+                            ?.filter((m) => {
+                              if (comparisonFilter === "discrepancy") return m.hasDiscrepancy;
+                              if (comparisonFilter === "matched") return !m.hasDiscrepancy;
+                              return true;
+                            })
+                            .map((m, idx) => (
+                              <tr
+                                key={m.id || idx}
+                                className={`${
+                                  m.hasDiscrepancy ? (isLight ? "bg-amber-50/60" : "bg-amber-950/10") : ""
+                                } ${isLight ? "hover:bg-slate-50" : "hover:bg-slate-800/40"}`}
+                              >
+                                <td className={`py-4 px-4 font-mono ${isLight ? "text-slate-600" : "text-slate-400"}`}>
+                                  {m.time}
+                                </td>
+                                <td className={`py-4 px-4 font-bold ${isLight ? "text-slate-900" : "text-slate-100"}`}>
+                                  {m.homeTeam} vs {m.awayTeam}
+                                </td>
+                                <td className="py-4 px-4 bg-emerald-500/5 font-mono">
+                                  <span className="font-bold text-emerald-500">Body: {m.local?.handicap || "-"}</span>
+                                  <span
+                                    className={`block text-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}
+                                  >
+                                    အိမ် {m.local?.homeOdds || "-"} / ဧည့် {m.local?.awayOdds || "-"}
+                                  </span>
+                                  {(m.local?.goalLine || m.local?.overOdds || m.local?.underOdds) && (
+                                    <span className="block text-xs text-amber-500 mt-1">
+                                      G: {m.local?.goalLine || "-"} (↑{m.local?.overOdds || "-"} / ↓
+                                      {m.local?.underOdds || "-"})
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-4 px-4 bg-sky-500/5 font-mono">
+                                  <span className="font-bold text-sky-500">Body: {m.online?.handicap || "-"}</span>
+                                  <span
+                                    className={`block text-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}
+                                  >
+                                    အိမ် {m.online?.homeOdds || "-"} / ဧည့် {m.online?.awayOdds || "-"}
+                                  </span>
+                                  {(m.online?.goalLine || m.online?.overOdds || m.online?.underOdds) && (
+                                    <span className="block text-xs text-amber-500 mt-1">
+                                      G: {m.online?.goalLine || "-"} (↑{m.online?.overOdds || "-"} / ↓
+                                      {m.online?.underOdds || "-"})
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-4 px-4">
+                                  {m.hasDiscrepancy ? (
+                                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                                      {language === "mm" ? "ကြေးဟ" : "Discrepant"}
+                                    </span>
+                                  ) : (
+                                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                                      {language === "mm" ? "တူညီ" : "Matched"}
+                                    </span>
+                                  )}
+                                </td>
+                                <td
+                                  className={`py-4 px-4 text-sm max-w-sm ${
+                                    isLight ? "text-slate-700" : "text-slate-200"
+                                  }`}
+                                >
+                                  {m.discrepancyNote || "-"}
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: SAVED HISTORY */}
+          {activeTab === "history" && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-white"}`}>
+                    {t("history")}
+                  </h2>
+                  <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {language === "mm"
+                      ? "ယခင်က သိမ်းဆည်းခဲ့သော မှတ်တမ်းဇယားများ"
+                      : "Previously saved comparison records"}
+                  </p>
+                </div>
+                {history.length > 0 && (
+                  <button
+                    onClick={clearHistory}
+                    className="px-4 py-2 rounded-xl bg-red-500/10 text-red-500 text-sm hover:bg-red-500/20 transition flex items-center gap-2 font-medium"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    {t("clearHistory")}
+                  </button>
+                )}
+              </div>
+
+              {history.length === 0 ? (
+                <div
+                  className={`text-center py-20 rounded-2xl border ${
+                    isLight ? "bg-white border-slate-200" : "bg-slate-900/40 border-slate-800"
+                  }`}
+                >
+                  <History className="w-12 h-12 text-slate-500 mx-auto mb-3" />
+                  <p className={`text-base font-medium ${isLight ? "text-slate-700" : "text-slate-300"}`}>
+                    {t("noHistory")}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {history.map((h) => (
+                    <div
+                      key={h.id}
+                      className={`border rounded-2xl p-6 shadow-md space-y-3 ${
+                        isLight ? "bg-white border-slate-200" : "bg-slate-900/70 border-slate-800"
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center justify-between pb-3 border-b ${
+                          isLight ? "border-slate-200" : "border-slate-800"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3.5">
+                          <span className="font-mono text-sm text-emerald-500">{h.date}</span>
+                          <span
+                            className={`px-3 py-1 rounded text-xs ${
+                              isLight ? "bg-slate-100 text-slate-700" : "bg-slate-800 text-slate-200"
+                            }`}
+                          >
+                            {h.count} {language === "mm" ? "ပွဲစဉ်" : "matches"}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setResult(h.result);
+                            setLocalScanned(h.localScanned || []);
+                            setOnlineScanned(h.onlineScanned || []);
+                            setActiveTab("compare");
+                          }}
+                          className="px-4 py-2 rounded-xl bg-emerald-500/10 text-emerald-500 text-sm hover:bg-emerald-500/20 font-medium"
+                        >
+                          {t("viewTable")}
+                        </button>
+                      </div>
+                      <p className={`text-sm ${isLight ? "text-slate-700" : "text-slate-200"}`}>{h.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 5: SETTINGS */}
+          {activeTab === "settings" && (
+            <div className="space-y-6 animate-fadeIn max-w-2xl mx-auto">
+              <div>
+                <h2 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-white"}`}>
+                  {t("settings")}
+                </h2>
+                <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                  {language === "mm"
+                    ? "API Key၊ ဘာသာစကားနှင့် Theme ပြင်ဆင်ရန်"
+                    : "Configure API keys, language, and theme"}
+                </p>
+              </div>
+
+              <div
+                className={`border rounded-2xl p-6 space-y-6 shadow-md ${
+                  isLight ? "bg-white border-slate-200" : "bg-slate-900/60 border-slate-800"
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-emerald-500 flex items-center gap-2">
+                      <Key className="w-4 h-4" />
+                      AI API Provider & Key
+                    </h3>
+                    {hasUnsavedApiChanges && (
+                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 font-medium">
+                        {language === "mm" ? "မသိမ်းရသေးပါ" : "Unsaved changes"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      className={`block text-sm font-medium mb-2 ${
+                        isLight ? "text-slate-700" : "text-slate-300"
+                      }`}
+                    >
+                      {t("apiProviderLabel")}
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftApiProvider("gemini");
+                          setTestResult(null);
+                        }}
+                        className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2.5 transition ${
+                          draftApiProvider === "gemini"
+                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                            : isLight
+                            ? "bg-slate-100 border-slate-200 text-slate-700"
+                            : "bg-slate-800 border-slate-700 text-slate-300"
+                        }`}
+                      >
+                        <Sparkles className="w-4 h-4" />
+                        Google Gemini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftApiProvider("openrouter");
+                          setTestResult(null);
+                        }}
+                        className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2.5 transition ${
+                          draftApiProvider === "openrouter"
+                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                            : isLight
+                            ? "bg-slate-100 border-slate-200 text-slate-700"
+                            : "bg-slate-800 border-slate-700 text-slate-300"
+                        }`}
+                      >
+                        <Globe className="w-4 h-4" />
+                        OpenRouter / Custom
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      className={`block text-sm font-medium mb-1.5 ${
+                        isLight ? "text-slate-700" : "text-slate-300"
+                      }`}
+                    >
+                      {t("customApiKeyLabel")} ({draftApiProvider === "openrouter" ? "OpenRouter Key" : "Gemini Key"})
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showApiKey ? "text" : "password"}
+                        value={draftApiKey}
+                        onChange={(e) => {
+                          setDraftApiKey(e.target.value);
+                          setTestResult(null);
+                        }}
+                        placeholder={
+                          draftApiProvider === "openrouter"
+                            ? "sk-or-... (or leave blank to use server .env)"
+                            : "AIza... (or leave blank to use server .env)"
+                        }
+                        className={`w-full rounded-xl p-3.5 pr-20 text-sm border transition ${
+                          isLight
+                            ? "bg-slate-50 border-slate-200 text-slate-900"
+                            : "bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowApiKey(!showApiKey)}
+                        className={`absolute right-2.5 top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-lg text-xs font-medium ${
+                          isLight
+                            ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                            : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                        }`}
+                      >
+                        {showApiKey ? (language === "mm" ? "ဖျောက်" : "Hide") : language === "mm" ? "ပြ" : "Show"}
+                      </button>
+                    </div>
+                  </div>
+
+                  {draftApiProvider === "openrouter" && (
+                    <div className="space-y-4 pt-1">
+                      <div>
+                        <label
+                          className={`block text-sm font-medium mb-1.5 ${
+                            isLight ? "text-slate-700" : "text-slate-300"
+                          }`}
+                        >
+                          {language === "mm"
+                            ? "OpenRouter / Custom Endpoint URL"
+                            : "OpenRouter / Custom Endpoint URL"}
+                        </label>
+                        <input
+                          type="url"
+                          value={draftOpenRouterEndpoint}
+                          onChange={(e) => {
+                            setDraftOpenRouterEndpoint(e.target.value);
+                            setTestResult(null);
+                          }}
+                          placeholder="https://openrouter.ai/api/v1/chat/completions"
+                          className={`w-full rounded-xl p-3.5 text-sm border font-mono transition ${
+                            isLight
+                              ? "bg-slate-50 border-slate-200 text-slate-900"
+                              : "bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500"
+                          }`}
+                        />
+                        <p className={`mt-1 text-xs ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                          {language === "mm"
+                            ? "Default: https://openrouter.ai/api/v1/chat/completions (တခြား OpenAI-compatible URL လည်း ထည့်နိုင်သည်)"
+                            : "Default: https://openrouter.ai/api/v1/chat/completions (supports OpenAI-compatible endpoints)"}
+                        </p>
+                      </div>
+
+                      <div>
+                        <label
+                          className={`block text-sm font-medium mb-1.5 ${
+                            isLight ? "text-slate-700" : "text-slate-300"
+                          }`}
+                        >
+                          {language === "mm" ? "Model ID (Vision/OCR Support)" : "Model ID"}
+                        </label>
+                        <input
+                          type="text"
+                          value={draftOpenRouterModel}
+                          onChange={(e) => {
+                            setDraftOpenRouterModel(e.target.value);
+                            setTestResult(null);
+                          }}
+                          placeholder={DEFAULT_OPENROUTER_MODEL}
+                          className={`w-full rounded-xl p-3.5 text-sm border font-mono transition ${
+                            isLight
+                              ? "bg-slate-50 border-slate-200 text-slate-900"
+                              : "bg-slate-950 border-slate-800 text-slate-100 focus:border-emerald-500"
+                          }`}
+                        />
+                        <p className={`mt-1 text-xs ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                          {language === "mm"
+                            ? "ဥပမာ: google/gemini-3.8-flash, openai/gpt-4o-mini, anthropic/claude-3.5-sonnet"
+                            : "e.g. google/gemini-3.8-flash, openai/gpt-4o-mini, anthropic/claude-3.5-sonnet"}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {testResult && (
+                    <div
+                      className={`text-xs px-3 py-2 rounded-xl border font-medium ${
+                        testResult.ok
+                          ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                          : "bg-red-500/15 text-red-400 border-red-500/30"
+                      }`}
+                    >
+                      {testResult.ok ? "✓ " : "✕ "}
+                      {testResult.message}
+                    </div>
+                  )}
+
+                  {settingsSavedMsg && (
+                    <div className="text-xs px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+                      {settingsSavedMsg}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-3 pt-2">
+                    <button
+                      type="button"
+                      onClick={handleTestConnection}
+                      disabled={testLoading}
+                      className={`px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed ${
+                        isLight
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-300 hover:bg-emerald-100"
+                          : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/40 hover:bg-emerald-500/20"
+                      }`}
+                    >
+                      <RefreshCw className={`w-4 h-4 ${testLoading ? "animate-spin" : ""}`} />
+                      {testLoading
+                        ? language === "mm"
+                          ? "စမ်းသပ်နေသည်..."
+                          : "Testing..."
+                        : language === "mm"
+                        ? "ချိတ်ဆက်မှု စမ်းသပ်ရန်"
+                        : "Test Connection"}
+                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleCancelApiSettings}
+                        disabled={!hasUnsavedApiChanges}
+                        className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed ${
+                          isLight
+                            ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
+                            : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                        }`}
+                      >
+                        {language === "mm" ? "Cancel (ပယ်ဖျက်)" : "Cancel"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveApiSettings}
+                        className="px-6 py-2.5 rounded-xl text-sm font-bold bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-md shadow-emerald-500/20 transition cursor-pointer"
+                      >
+                        {language === "mm" ? "OK (သိမ်းမည်)" : "OK (Save)"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <hr className={isLight ? "border-slate-200" : "border-slate-800"} />
+
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-emerald-500 flex items-center gap-2">
+                    <Globe className="w-4 h-4" />
+                    {t("languageLabel")}
+                  </h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => saveSettings({ language: "mm" })}
+                      className={`p-3.5 rounded-xl border text-sm font-semibold transition ${
+                        language === "mm"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                          : isLight
+                          ? "bg-slate-100 border-slate-200 text-slate-700"
+                          : "bg-slate-800 border-slate-700 text-slate-300"
+                      }`}
+                    >
+                      မြန်မာ (Myanmar)
+                    </button>
+                    <button
+                      onClick={() => saveSettings({ language: "en" })}
+                      className={`p-3.5 rounded-xl border text-sm font-semibold transition ${
+                        language === "en"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                          : isLight
+                          ? "bg-slate-100 border-slate-200 text-slate-700"
+                          : "bg-slate-800 border-slate-700 text-slate-300"
+                      }`}
+                    >
+                      English
+                    </button>
+                  </div>
+                </div>
+
+                <hr className={isLight ? "border-slate-200" : "border-slate-800"} />
+
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-emerald-500 flex items-center gap-2">
+                    <Zap className="w-4 h-4" />
+                    {t("scanModeLabel")}
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { key: "fast", label: t("scanModeFast") },
+                        { key: "balanced", label: t("scanModeBalanced") },
+                        { key: "accurate", label: t("scanModeAccurate") },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.key}
+                        onClick={() => saveSettings({ scanMode: option.key })}
+                        className={`p-3 rounded-xl border text-sm font-semibold transition ${
+                          scanMode === option.key
+                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                            : isLight
+                            ? "bg-slate-100 border-slate-200 text-slate-700"
+                            : "bg-slate-800 border-slate-700 text-slate-300"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className={`text-xs leading-relaxed ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {t("scanModeHelp")}
+                  </p>
+                </div>
+
+                <hr className={isLight ? "border-slate-200" : "border-slate-800"} />
+
+                <div className="space-y-3">
+                  <h3 className="text-sm font-bold text-emerald-500 flex items-center gap-2">
+                    {theme === "dark" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                    {t("themeLabel")}
+                  </h3>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => saveSettings({ theme: "dark" })}
+                      className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2.5 transition ${
+                        theme === "dark"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                          : isLight
+                          ? "bg-slate-100 border-slate-200 text-slate-700"
+                          : "bg-slate-800 border-slate-700 text-slate-300"
+                      }`}
+                    >
+                      <Moon className="w-4 h-4" />
+                      Dark Mode
+                    </button>
+                    <button
+                      onClick={() => saveSettings({ theme: "light" })}
+                      className={`p-3.5 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition ${
+                        theme === "light"
+                          ? "bg-emerald-500/15 border-emerald-500 text-emerald-500"
+                          : isLight
+                          ? "bg-slate-100 border-slate-200 text-slate-700"
+                          : "bg-slate-800 border-slate-700 text-slate-300"
+                      }`}
+                    >
+                      <Sun className="w-4 h-4" />
+                      Light Mode
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
