@@ -1724,9 +1724,9 @@ export default function App() {
                             <th className="py-3 px-2 border border-slate-700/30 text-center">အချိန်</th>
                             <th className="py-3 px-3 border border-slate-700/30">အိမ်ရှင် (Home)</th>
                             <th className="py-3 px-3 border border-slate-700/30">ဧည့်သည် (Away)</th>
-                            <th className="py-3 px-2 border border-slate-700/30 text-center">G ↑</th>
                             <th className="py-3 px-2 border border-slate-700/30 text-center">Body 1</th>
                             <th className="py-3 px-2 border border-slate-700/30 text-center">Body 2</th>
+                            <th className="py-3 px-2 border border-slate-700/30 text-center">G ↑</th>
                             <th className="py-3 px-2 border border-slate-700/30 text-center">G ↓</th>
                             {isEditMode && (
                               <th className="py-3 px-1 border border-slate-700/30 text-center">Del</th>
@@ -1864,56 +1864,10 @@ export default function App() {
                                         </span>
                                       )}
                                     </td>
-                                    {/* G ↑ — left-hand progress column, owned by the ↑ side */}
-                                    <td
-                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono text-amber-500 whitespace-nowrap ${
-                                        goalUpChanged ? "text-red-500 font-bold" : ""
-                                      }`}
-                                    >
-                                      {isEditMode ? (
-                                        <div className="space-y-0.5">
-                                          <input
-                                            type="text"
-                                            value={m.goalLine || ""}
-                                            onChange={(e) =>
-                                              handleMatchFieldChange(scanSubTab, globalIndex, "goalLine", e.target.value)
-                                            }
-                                            className="w-full bg-transparent text-center font-mono text-sm focus:outline-none focus:ring-1 focus:ring-amber-400 rounded px-1"
-                                          />
-                                          <input
-                                            type="text"
-                                            value={m.prevGoalLine || ""}
-                                            placeholder="မူလကြေး"
-                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
-                                            onChange={(e) =>
-                                              handleMatchFieldChange(
-                                                scanSubTab,
-                                                globalIndex,
-                                                "prevGoalLine",
-                                                e.target.value
-                                              )
-                                            }
-                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
-                                              isLight ? "text-slate-500" : "text-slate-400"
-                                            }`}
-                                          />
-                                        </div>
-                                      ) : goalUpChanged ? (
-                                        // Mirrors the printed sheet: old price struck
-                                        // through on the LEFT, new red price on the
-                                        // RIGHT, on the same line.
-                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                                          <span className="line-through opacity-50 text-xs">{m.prevGoalLine}</span>
-                                          <span>{m.goalLine}</span>
-                                        </span>
-                                      ) : (
-                                        <span>{m.goalLine || "-"}</span>
-                                      )}
-                                    </td>
                                     {/* Body 1 — မူလဂိုးလိုင်းကြေး; old price struck through, new one red */}
                                     <td
                                       className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono font-bold whitespace-nowrap ${
-                                        bodyChanged ? "text-red-500" : "text-emerald-500"
+                                        bodyChanged ? "text-red-500" : isLight ? "text-slate-900" : "text-slate-100"
                                       }`}
                                     >
                                       {isEditMode ? (
@@ -2006,10 +1960,58 @@ export default function App() {
                                         <span>{m.awayOdds || "-"}</span>
                                       )}
                                     </td>
+                                    {/* G ↑ — left-hand progress column, owned by the ↑ side */}
+                                    <td
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono whitespace-nowrap ${
+                                        goalUpChanged ? "text-red-500 font-bold" : isLight ? "text-slate-900" : "text-slate-100"
+                                      }`}
+                                    >
+                                      {isEditMode ? (
+                                        <div className="space-y-0.5">
+                                          <input
+                                            type="text"
+                                            value={m.goalLine || ""}
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "goalLine", e.target.value)
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono font-bold text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
+                                              isLight ? "text-slate-900" : "text-slate-100"
+                                            }`}
+                                          />
+                                          <input
+                                            type="text"
+                                            value={m.prevGoalLine || ""}
+                                            placeholder="မူလကြေး"
+                                            title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "prevGoalLine",
+                                                e.target.value
+                                              )
+                                            }
+                                            className={`w-full bg-transparent text-center font-mono text-[11px] line-through opacity-70 focus:outline-none focus:ring-1 focus:ring-red-400 rounded px-1 ${
+                                              isLight ? "text-slate-500" : "text-slate-400"
+                                            }`}
+                                          />
+                                        </div>
+                                      ) : goalUpChanged ? (
+                                        // Mirrors the printed sheet: old price struck
+                                        // through on the LEFT, new red price on the
+                                        // RIGHT, on the same line.
+                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                          <span className="line-through opacity-50 text-xs">{m.prevGoalLine}</span>
+                                          <span>{m.goalLine}</span>
+                                        </span>
+                                      ) : (
+                                        <span>{m.goalLine || "-"}</span>
+                                      )}
+                                    </td>
                                     {/* G ↓ — right-hand progress column, owned by the home side */}
                                     <td
-                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono text-amber-500 whitespace-nowrap ${
-                                        goalDownChanged ? "text-red-500 font-bold" : ""
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono whitespace-nowrap ${
+                                        goalDownChanged ? "text-red-500 font-bold" : isLight ? "text-slate-900" : "text-slate-100"
                                       }`}
                                     >
                                       {isEditMode ? (
@@ -2020,7 +2022,9 @@ export default function App() {
                                             onChange={(e) =>
                                               handleMatchFieldChange(scanSubTab, globalIndex, "goalDown", e.target.value)
                                             }
-                                            className="w-full bg-transparent text-center font-mono text-xs focus:outline-none focus:ring-1 focus:ring-amber-400 rounded px-1"
+                                            className={`w-full bg-transparent text-center font-mono text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
+                                              isLight ? "text-slate-900" : "text-slate-100"
+                                            }`}
                                           />
                                           <input
                                             type="text"
