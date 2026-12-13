@@ -1474,8 +1474,8 @@ export default function App() {
                   </h2>
                   <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
                     {language === "mm"
-                      ? "စာရွက်မှားဖတ်မိပါက Edit Mode ဖွင့်ပြီး တိုက်ရိုက်ပြင်ဆင်/ထပ်ထည့်နိုင်သည်"
-                      : "Inspect parsed odds or switch to Edit Mode to refine rows"}
+                      ? "စာရွက်မှားဖတ်မိပါက အတန်းကို နှစ်ချက်နှိပ်၍ တိုက်ရိုက်ပြင်ဆင်/ထပ်ထည့်နိုင်သည်"
+                      : "Double-click a row to edit it in place"}
                   </p>
                 </div>
 
@@ -1508,19 +1508,8 @@ export default function App() {
                     <span>{language === "mm" ? "ပွဲထည့်မည်" : "Add Match"}</span>
                   </button>
 
-                  <button
-                    onClick={() => setIsEditMode(!isEditMode)}
-                    className={`px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 transition ${
-                      isEditMode
-                        ? "bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/20"
-                        : isLight
-                        ? "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                        : "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                    }`}
-                  >
-                    {isEditMode ? <Eye className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-                    {isEditMode ? t("viewMode") : t("editMode")}
-                  </button>
+                  {/* Edit mode is entered by double-clicking a row in the table
+                      (and left the same way); there is no dedicated toggle. */}
 
                   <button
                     onClick={clearScannedData}
@@ -1629,7 +1618,7 @@ export default function App() {
                       <span className="text-xs font-mono text-amber-500">
                         {isEditMode
                           ? language === "mm"
-                            ? "Edit Mode: cell များကို ကလစ်၍ ပြင်ဆင်နိုင်သည်"
+                            ? "ပြင်ဆင်ရန် အတန်းကို နှစ်ချက်နှိပ်ပါ"
                             : "Seamless Editing Active"
                           : language === "mm"
                           ? "Clean View Mode"
@@ -1677,39 +1666,36 @@ export default function App() {
                           {t("clearChanges")}
                         </button>
                       )}
-                      <span className={`text-[11px] ml-auto hidden lg:block ${isLight ? "text-slate-400" : "text-slate-600"}`}>
-                        {t("baselineHelp")}
-                      </span>
                     </div>
 
                     <div className="w-full overflow-x-auto">
-                      <table className="w-full min-w-[760px] text-left text-sm border-collapse table-fixed">
-                        {/* Column order mirrors the printed sheet left→right:
-                            အချိန် | Home | Away | G↑ | Body1 | Body2 | G↓
-                            Widths must total 100% (minus the optional Del column),
-                            otherwise the table stops short of the card edge. */}
+                      <table className="w-full min-w-[840px] text-left text-sm border-collapse table-fixed">
+                        {/* Column order: အချိန် | Home | Away | Body1 | Body2 | G↑ | G↓
+                            The four price columns share identical widths so the
+                            values line up; widths must total 100%. */}
                         <colgroup>
-                          <col className={isEditMode ? "w-[8%]" : "w-[9%]"} />
-                          <col className={isEditMode ? "w-[16%]" : "w-[18%]"} />
                           {isEditMode ? (
                             <>
-                              {/* Edit mode: 8 + 16 + 17 + 9 + 9 + 10 + 10 + 9 + 5 = 93 (+ borders) */}
-                              <col className="w-[17%]" />
+                              {/* 9 + 18 + 18 + 11 + 11 + 12 + 12 + 4 = 95 (+ borders) */}
                               <col className="w-[9%]" />
-                              <col className="w-[9%]" />
-                              <col className="w-[10%]" />
-                              <col className="w-[10%]" />
-                              <col className="w-[9%]" />
-                              <col className="w-[5%]" />
-                            </>
-                          ) : (
-                            <>
-                              {/* View mode: 9 + 18 + 19 + 11 + 11 + 12 + 20 = 100 */}
-                              <col className="w-[19%]" />
+                              <col className="w-[18%]" />
+                              <col className="w-[18%]" />
                               <col className="w-[11%]" />
                               <col className="w-[11%]" />
                               <col className="w-[12%]" />
-                              <col className="w-[20%]" />
+                              <col className="w-[12%]" />
+                              <col className="w-[4%]" />
+                            </>
+                          ) : (
+                            <>
+                              {/* 9 + 19 + 19 + 13 + 13 + 13 + 14 = 100 */}
+                              <col className="w-[9%]" />
+                              <col className="w-[19%]" />
+                              <col className="w-[19%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[13%]" />
+                              <col className="w-[14%]" />
                             </>
                           )}
                         </colgroup>
@@ -1759,8 +1745,24 @@ export default function App() {
                                 return (
                                   <tr
                                     key={globalIndex}
-                                    className={`border-b border-slate-700/20 ${
-                                      isLight ? "hover:bg-slate-50" : "hover:bg-slate-800/40"
+                                    onDoubleClick={() => setIsEditMode(!isEditMode)}
+                                    title={
+                                      isEditMode
+                                        ? language === "mm"
+                                          ? "ထပ်နှိပ်၍ ပြပုံစံ ပြန်ကြည့်ရန်"
+                                          : "Double-click to view"
+                                        : language === "mm"
+                                        ? "ထပ်နှိပ်၍ ပြင်ရန်"
+                                        : "Double-click to edit"
+                                    }
+                                    className={`border-b border-slate-700/20 select-none ${
+                                      isEditMode
+                                        ? isLight
+                                          ? "hover:bg-amber-50"
+                                          : "hover:bg-slate-800/60"
+                                        : isLight
+                                        ? "hover:bg-slate-50"
+                                        : "hover:bg-slate-800/40"
                                     }`}
                                   >
                                     <td
@@ -1871,7 +1873,7 @@ export default function App() {
                                       }`}
                                     >
                                       {isEditMode ? (
-                                        <div className="space-y-0.5">
+                                        <div className="flex flex-col gap-0.5 w-full min-w-0">
                                           <input
                                             type="text"
                                             value={m.handicap}
@@ -1883,7 +1885,7 @@ export default function App() {
                                           <input
                                             type="text"
                                             value={m.prevHandicap || ""}
-                                            placeholder="မူလကြေး"
+                                            placeholder="အရင်"
                                             title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
                                             onChange={(e) =>
                                               handleMatchFieldChange(
@@ -1921,7 +1923,7 @@ export default function App() {
                                       }`}
                                     >
                                       {isEditMode ? (
-                                        <div className="space-y-0.5">
+                                        <div className="flex flex-col gap-0.5 w-full min-w-0">
                                           <input
                                             type="text"
                                             value={m.awayOdds}
@@ -1933,7 +1935,7 @@ export default function App() {
                                           <input
                                             type="text"
                                             value={m.prevAwayOdds || ""}
-                                            placeholder="မူလကြေး"
+                                            placeholder="အရင်"
                                             title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
                                             onChange={(e) =>
                                               handleMatchFieldChange(
@@ -1967,7 +1969,7 @@ export default function App() {
                                       }`}
                                     >
                                       {isEditMode ? (
-                                        <div className="space-y-0.5">
+                                        <div className="flex flex-col gap-0.5 w-full min-w-0">
                                           <input
                                             type="text"
                                             value={m.goalLine || ""}
@@ -1981,7 +1983,7 @@ export default function App() {
                                           <input
                                             type="text"
                                             value={m.prevGoalLine || ""}
-                                            placeholder="မူလကြေး"
+                                            placeholder="အရင်"
                                             title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
                                             onChange={(e) =>
                                               handleMatchFieldChange(
@@ -2015,7 +2017,7 @@ export default function App() {
                                       }`}
                                     >
                                       {isEditMode ? (
-                                        <div className="space-y-0.5">
+                                        <div className="flex flex-col gap-0.5 w-full min-w-0">
                                           <input
                                             type="text"
                                             value={m.goalDown || ""}
@@ -2029,7 +2031,7 @@ export default function App() {
                                           <input
                                             type="text"
                                             value={m.prevGoalDown || ""}
-                                            placeholder="မူလကြေး"
+                                            placeholder="အရင်"
                                             title="5:30pm မတိုင်မီ မူလကြေး (ခြစ်ပြရန်)"
                                             onChange={(e) =>
                                               handleMatchFieldChange(
