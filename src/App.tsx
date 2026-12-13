@@ -1899,8 +1899,11 @@ export default function App() {
                                           />
                                         </div>
                                       ) : goalUpChanged ? (
-                                        <span className="inline-flex flex-col leading-tight">
-                                          <span className="line-through opacity-60 text-xs">{m.prevGoalLine}</span>
+                                        // Mirrors the printed sheet: old price struck
+                                        // through on the LEFT, new red price on the
+                                        // RIGHT, on the same line.
+                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                          <span className="line-through opacity-50 text-xs">{m.prevGoalLine}</span>
                                           <span>{m.goalLine}</span>
                                         </span>
                                       ) : (
@@ -1942,8 +1945,11 @@ export default function App() {
                                           />
                                         </div>
                                       ) : bodyChanged ? (
-                                        <span className="inline-flex flex-col leading-tight">
-                                          <span className="line-through opacity-60 text-xs">{m.prevHandicap}</span>
+                                        // Mirrors the printed sheet: old price struck
+                                        // through on the LEFT, new red price on the
+                                        // RIGHT, on the same line.
+                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                          <span className="line-through opacity-50 text-xs">{m.prevHandicap}</span>
                                           <span>{m.handicap}</span>
                                         </span>
                                       ) : (
@@ -1989,8 +1995,11 @@ export default function App() {
                                           />
                                         </div>
                                       ) : priceChanged ? (
-                                        <span className="inline-flex flex-col leading-tight">
-                                          <span className="line-through opacity-60 text-xs">{m.prevAwayOdds}</span>
+                                        // Mirrors the printed sheet: old price struck
+                                        // through on the LEFT, new red price on the
+                                        // RIGHT, on the same line.
+                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                          <span className="line-through opacity-50 text-xs">{m.prevAwayOdds}</span>
                                           <span>{m.awayOdds}</span>
                                         </span>
                                       ) : (
@@ -2032,8 +2041,11 @@ export default function App() {
                                           />
                                         </div>
                                       ) : goalDownChanged ? (
-                                        <span className="inline-flex flex-col leading-tight">
-                                          <span className="line-through opacity-60 text-xs">{m.prevGoalDown}</span>
+                                        // Mirrors the printed sheet: old price struck
+                                        // through on the LEFT, new red price on the
+                                        // RIGHT, on the same line.
+                                        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                                          <span className="line-through opacity-50 text-xs">{m.prevGoalDown}</span>
                                           <span>{m.goalDown}</span>
                                         </span>
                                       ) : (
