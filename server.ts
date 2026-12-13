@@ -663,11 +663,20 @@ Thoroughly and meticulously parse EVERY single match visible in this ${sheetType
 - prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: ONLY for updated sheets.
 
 THE COLUMN ORDER IS FIXED — read the sheet strictly left to right:
-  G ↑ | Body | ↑ team | time | team | Body | G ↓
-The arrow is printed to the LEFT of its team name and marks which side the prices belong to:
-  - ↑ on the LEFT team → that team is the HOME team; it owns the LEFT Body (handicap) and the far-left G ↑. The other team is AWAY and owns the RIGHT Body (awayOdds) and the far-right G ↓.
-  - ↑ on the RIGHT team → that team is the AWAY team; it owns the RIGHT Body (awayOdds) and the far-right G ↓. The left team is HOME and owns the LEFT Body (handicap) and the far-left G ↑.
-Note also that a row's left Body and right Body are never the same cell, and one of them is usually blank.
+  G ↑ | Body | team | time | team | Body | G ↓
+The "↑" is printed immediately BEFORE one of the two team names, and the arrow MOVES FROM ROW TO ROW: some rows carry it on the left team, others on the right team. One row through the sheet therefore looks like this:
+
+  3 -50 | 1 -70 | ↑အယ်ခမာ   | 12:15 | စတမ်းဂရုပ် | 1 +50 | 3 +30      ← arrow LEFT
+  3 +60 | = -60 | ↑မာဆေး    | 12:15 | ဆယ်တာဘိဂို | = +40 | 3 -80      ← arrow LEFT
+  3 -10 | 1 -50 | ဘီလီစတုန်း | 12:15 | ပွဲလှ      | ↑1 +30 | 3 -10      ← arrow RIGHT
+          2 -60 |           | 12:15 | ↑ဂျူဗင်တပ်  | 2 +40 |            ← arrow RIGHT (bodies swapped)
+
+Rules:
+  - The team carrying "↑" is on the side where the FILLED-IN Body sits. The other team's Body cell is blank.
+  - "↑" on the LEFT team → goalLine (G ↑) = far-left, handicap (Body 1) = left Body, awayOdds (Body 2) = right Body, goalDown (G ↓) = far-right, and awayHasArrow = false.
+  - "↑" on the RIGHT team → goalDown (G ↓) = far-RIGHT, awayOdds (Body 2) = right Body, handicap (Body 1) = left Body, goalLine (G ↑) = far-left, and awayHasArrow = true.
+  - Never assume the arrow is always on one side: check every row individually.
+  - The far-left G ↑ and the far-right G ↓ are two different numbers. Never merge them, never leave goalDown empty when the sheet prints a value.
 
 EVERY ROW MUST CONTAIN ALL OF THESE KEYS: time, homeTeam, awayTeam, handicap, goalLine, goalDown, awayOdds, awayHasArrow, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
 Omitting a key is worse than returning "": a missing key is treated as a bug. Always read BOTH the far-left G ↑ and the far-right G ↓ for every single row.

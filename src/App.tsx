@@ -1771,17 +1771,53 @@ export default function App() {
                                     </td>
                                     <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
                                       {isEditMode ? (
-                                        <input
-                                          type="text"
-                                          value={m.homeTeam}
-                                          placeholder="Home team"
-                                          onChange={(e) =>
-                                            handleMatchFieldChange(scanSubTab, globalIndex, "homeTeam", e.target.value)
-                                          }
-                                          className={`${inputClass} text-center`}
-                                        />
+                                        <div className="flex items-center gap-1">
+                                          {/* The arrow can sit on either side of
+                                              the row, so both team cells offer a
+                                              toggle. Flipping one moves the
+                                              arrow to the other team. */}
+                                          <button
+                                            onClick={() =>
+                                              handleMatchFieldChange(
+                                                scanSubTab,
+                                                globalIndex,
+                                                "awayHasArrow",
+                                                (m.awayHasArrow ? "1" : "") as any
+                                              )
+                                            }
+                                            title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
+                                            className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
+                                              !m.awayHasArrow && (m.handicap || m.goalLine)
+                                                ? "bg-sky-500/20 border-sky-400 text-sky-400"
+                                                : isLight
+                                                ? "border-slate-300 text-slate-400"
+                                                : "border-slate-700 text-slate-600"
+                                            }`}
+                                          >
+                                            ↑
+                                          </button>
+                                          <input
+                                            type="text"
+                                            value={m.homeTeam}
+                                            placeholder="Home team"
+                                            onChange={(e) =>
+                                              handleMatchFieldChange(scanSubTab, globalIndex, "homeTeam", e.target.value)
+                                            }
+                                            className={inputClass}
+                                          />
+                                        </div>
                                       ) : (
-                                        <span>{m.homeTeam || "-"}</span>
+                                        <span className="inline-flex items-center gap-1 min-w-0">
+                                          {!m.awayHasArrow && (m.handicap || m.goalLine) && (
+                                            <span
+                                              className="text-sky-400 font-bold leading-none shrink-0"
+                                              title="ကြေးရှိသော အပေါ်အသင်း"
+                                            >
+                                              ↑
+                                            </span>
+                                          )}
+                                          <span className="truncate">{m.homeTeam || "-"}</span>
+                                        </span>
                                       )}
                                     </td>
                                     <td className="py-2.5 px-2 border border-slate-700/20 font-medium">
@@ -1801,7 +1837,7 @@ export default function App() {
                                             }
                                             title="↑ ဤအသင်းဘက်တွင် ကြေးရှိသည် / မရှိသည်ကို ပြောင်းရန်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              m.awayHasArrow
+                                              m.awayHasArrow && (m.awayOdds || m.goalDown)
                                                 ? "bg-sky-500/20 border-sky-400 text-sky-400"
                                                 : isLight
                                                 ? "border-slate-300 text-slate-400"
@@ -1822,7 +1858,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {m.awayHasArrow && (
+                                          {m.awayHasArrow && (m.awayOdds || m.goalDown) && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
