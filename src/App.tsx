@@ -1582,11 +1582,13 @@ export default function App() {
           </button>
         </nav>
 
-        {/* API key status lives at the foot of the menu, where the eye rests
-            after scanning the nav, instead of in the busy top bar. */}
+        {/* API key status sits at the foot of the menu, drawn as one quiet row
+            in the same visual language as the nav items above it. A boxed card
+            here read as a separate widget and fought the menu; a status dot
+            carries the active/inactive meaning on its own. */}
         <div
-          className={`p-3 border-t shrink-0 ${mobileMenuOpen ? "block" : "hidden md:block"} ${
-            isLight ? "border-slate-200 bg-slate-50" : "border-slate-800/60 bg-slate-950/40"
+          className={`px-4 py-3 border-t shrink-0 ${mobileMenuOpen ? "block" : "hidden md:block"} ${
+            isLight ? "border-slate-200" : "border-slate-800/60"
           }`}
         >
           <button
@@ -1597,59 +1599,69 @@ export default function App() {
             title={
               keyActive
                 ? language === "mm"
-                  ? "API Key အသက်ဝင်နေသည်"
-                  : "API key is active"
+                  ? "API Key အသက်ဝင်နေသည် — ပြင်ရန် နှိပ်ပါ"
+                  : "API key is active — click to change"
                 : language === "mm"
                 ? "API Key မရှိပါ — နှိပ်ပြီး ထည့်ပါ"
                 : "No API key — click to add one"
             }
-            className={`w-full text-left rounded-xl border px-3 py-2.5 transition ${
-              keyActive
-                ? isLight
-                  ? "border-emerald-300 bg-emerald-50 hover:bg-emerald-100"
-                  : "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15"
-                : isLight
-                ? "border-amber-300 bg-amber-50 hover:bg-amber-100"
-                : "border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/15"
+            className={`group w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+              isLight ? "hover:bg-slate-100" : "hover:bg-slate-800/70"
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
+            <span
+              className={`relative flex items-center justify-center w-8 h-8 rounded-lg shrink-0 ${
+                isLight ? "bg-slate-100 group-hover:bg-white" : "bg-slate-800 group-hover:bg-slate-700"
+              }`}
+            >
+              <Key
+                className={`w-4 h-4 ${
+                  keyActive ? goodText : isLight ? "text-slate-400" : "text-slate-500"
+                }`}
+              />
+              {/* the dot is the status: filled green when a key exists */}
               <span
-                className={`flex items-center gap-2 text-xs font-semibold ${
-                  isLight ? "text-slate-700" : "text-slate-200"
+                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 ${
+                  isLight ? "border-white" : "border-slate-900"
+                } ${
+                  keyActive
+                    ? "bg-emerald-500"
+                    : isLight
+                    ? "bg-slate-300"
+                    : "bg-slate-600"
+                }`}
+              />
+            </span>
+
+            <span className="min-w-0 flex-1">
+              <span
+                className={`block text-xs font-semibold leading-tight truncate ${
+                  isLight ? "text-slate-800" : "text-slate-100"
                 }`}
               >
-                <Key className={`w-3.5 h-3.5 ${keyActive ? goodText : warnText}`} />
                 {apiProvider === "openrouter" ? "OpenRouter" : "Google Gemini"}
               </span>
               <span
-                className={`flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
+                className={`mt-0.5 block text-[11px] leading-tight truncate ${
                   keyActive
                     ? isLight
-                      ? "bg-emerald-500 text-white"
-                      : "bg-emerald-500 text-slate-950"
-                    : isLight
-                    ? "bg-amber-500 text-white"
-                    : "bg-amber-500 text-slate-950"
+                      ? "text-slate-500 font-mono"
+                      : "text-slate-400 font-mono"
+                    : warnText
                 }`}
               >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    keyActive ? "bg-white animate-pulse" : "bg-white/70"
-                  }`}
-                />
-                {keyActive ? (language === "mm" ? "အသက်ဝင်" : "Active") : language === "mm" ? "မရှိ" : "Inactive"}
+                {keyActive
+                  ? maskedKey
+                  : language === "mm"
+                  ? "Key မရှိသေးပါ"
+                  : "No key set"}
               </span>
-            </div>
-            <p
-              className={`mt-1 text-[11px] font-mono truncate ${
-                isLight ? "text-slate-500" : "text-slate-400"
-              }`}
-            >
-              {keyActive ? maskedKey : language === "mm" ? "Settings မှာ ထည့်ပါ" : "Add it in Settings"}
-            </p>
+            </span>
+
+            <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-60 transition shrink-0" />
           </button>
         </div>
+
       </aside>
 
       {/* Main Content Area — the only column that scrolls. */}
