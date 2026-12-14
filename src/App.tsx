@@ -205,8 +205,46 @@ const TEAM_NAMES_KEY = "odds_team_names_v2";
 /** Remembers whether the Team Names page was last left in list or grid view. */
 const TEAM_VIEW_KEY = "odds_team_view_mode";
 
-/** Trim + collapse inner whitespace so "လာဇီယို  " matches "လာဇီယို". */
-function normalizeTeamKey(raw?: string): string {
+/**
+ * Read an API response as JSON without blowing up on a non-JSON body.
+ *
+ * A serverless platform answers a crashed or mistimed function with an
+ * HTML page — "A server error has occurred…" — and a proxy or the CDN can
+ * do the same. Calling `res.json()` on that yields the useless
+ * `Unexpected token 'A', "A server e"… is not valid JSON`, which hides the
+ * real fault. This returns null instead so the caller can fall back to a
+ * plain-text message with the status code attached.
+ */
+async function readJson(res: Response): Promise<{ data: any | null; raw: string }> {
+  const raw = await res.text();
+  if (!raw) return { data: null, raw };
+  try {
+    return { data: JSON.parse(raw), raw };
+  } catch {
+    return { data: null, raw };
+  }
+}
+
+/** A message worth showing the user when the body was not JSON. */
+function describeBadResponse(res: Response, raw: string): string {
+  const plain = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const hint =
+    res.status === 404
+      ? "API route not found — the deployment may be missing its serverless function."
+      : res.status === 413
+      ? "The request was too large for the serverless size limit."
+      : res.status === 504
+      ? "The function timed out before the AI replied."
+      : `HTTP ${res.status} ${res.statusText}`;
+  return plain ? `${hint} — ${plain.slice(0, 200)}` : hint;
+}
+
+/** Trim + collapse inner whitespace so "လာဇီယို  " matches "လာဇီယို". */function normalizeTeamKey(raw?: string): string {
   return (raw || "").replace(/\s+/g, " ").trim();
 }
 
@@ -773,7 +811,8 @@ export default function App() {
           openRouterModel: draftOpenRouterModel,
         }),
       });
-      const data = await response.json();
+      const { data, raw } = await readJson(response);
+      if (!data) throw new Error(describeBadResponse(response, raw));
       if (!response.ok) throw new Error(data.error || "Connection test failed.");
       setTestResult({ ok: true, message: data.message || "Connection successful." });
     } catch (err: any) {
@@ -950,7 +989,8 @@ export default function App() {
         scanMode,
       }),
     });
-    const data = await response.json();
+    const { data, raw } = await readJson(response);
+    if (!data) throw new Error(describeBadResponse(response, raw));
     if (!response.ok) throw new Error(data.error || `Failed to scan ${type} sheet`);
     if (data.scanDebug) {
       console.info(`[scan ${type}] rows=${data.scanDebug.rows} G↑=${data.scanDebug.goalUpFilled} G↓=${data.scanDebug.goalDownFilled}`);
@@ -1081,7 +1121,8 @@ export default function App() {
         }),
       });
 
-      const data = await response.json();
+      const { data, raw } = await readJson(response);
+      if (!data) throw new Error(describeBadResponse(response, raw));
       if (!response.ok) throw new Error(data.error || "Failed to compare");
 
       setResult(data);

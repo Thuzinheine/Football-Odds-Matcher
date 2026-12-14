@@ -1168,8 +1168,9 @@ Return ONLY valid JSON matching this structure:
     });
   }
 
-  // `VERCEL` is set by the platform on every build and function, and a
-  // listener there would fight the platform's own socket.
+  // A serverless platform owns the socket, so the listener is skipped
+  // whenever the app is being built for a handler rather than for a host.
+  // `VERCEL` is set on every build and function there.
   if (!process.env.VERCEL) {
     app.listen(Number(port), "0.0.0.0", () => {
       console.log(`Server running at http://localhost:${port}`);
@@ -1180,11 +1181,13 @@ Return ONLY valid JSON matching this structure:
 }
 
 /**
- * Local entry point. Import-only callers (`api/index.ts` on Vercel) get
- * the app from `createApp()` and never reach this listener.
+ * Local entry point, imported by `index.server.ts`.
+ *
+ * Nothing here runs at module scope. That matters more than it looks:
+ * `api/index.ts` imports this same module on Vercel, and a top-level
+ * `listen()` would fight the platform's socket and crash the function
+ * before a single route was served.
  */
-async function startServer() {
+export async function startServer() {
   await createApp();
 }
-
-startServer();

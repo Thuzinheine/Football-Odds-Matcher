@@ -12,7 +12,7 @@
  * boot inside a cold start.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createApp } from "../server.js";
+import { createApp } from "../server.ts";
 
 /** Built once per instance and reused, so a warm function skips setup. */
 let appPromise: ReturnType<typeof createApp> | null = null;
