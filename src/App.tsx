@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import {
   RefreshCw,
   ArrowRightLeft,
@@ -306,6 +306,65 @@ function AliasAdder(props: {
 }
 
 /**
+ * Animates the List ⇄ Grid switch by moving each row/tile from where it
+ * used to be to where it now is (a FLIP: First, Last, Invert, Play).
+ *
+ * Why not a CSS keyframe with a `key` per view? Because React re-creates
+ * the elements on every key change, so the fade-in restarted on each
+ * render and the tiles spent their time at opacity 0 — a flicker, not an
+ * animation. Here the elements are never re-created or hidden: we only
+ * read their rects before and after the commit and translate the
+ * difference away, so the motion is continuous and cannot flash.
+ *
+ * Call `capture()` right before the state change. Items are matched by
+ * their `data-flip` id, so a team that stays on the page glides to its
+ * new slot instead of popping.
+ */
+function useFlipLayout(enabled: boolean) {
+  const rects = useRef(new Map<string, DOMRect>());
+
+  const capture = () => {
+    const map = new Map<string, DOMRect>();
+    document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
+      const id = el.dataset.flip;
+      if (id) map.set(id, el.getBoundingClientRect());
+    });
+    rects.current = map;
+  };
+
+  useLayoutEffect(() => {
+    const before = rects.current;
+    if (!enabled || before.size === 0) return;
+    rects.current = new Map();
+
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
+      const id = el.dataset.flip;
+      const first = id ? before.get(id) : undefined;
+      if (!first) return;
+      const last = el.getBoundingClientRect();
+      const dx = first.left - last.left;
+      const dy = first.top - last.top;
+      const sx = last.width > 0 ? first.width / last.width : 1;
+      // Movement too small to notice is skipped, so a rename or a search
+      // that barely shifts things does not smear the text.
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+
+      if (reduce) return;
+      el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px) scaleX(${sx})`, transformOrigin: "top left" },
+          { transform: "translate(0, 0) scaleX(1)", transformOrigin: "top left" },
+        ],
+        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
+    });
+  });
+
+  return capture;
+}
+
+/**
  * One saved team, drawn either as a full-width row (list) or as a tile
  * (grid). Both modes are the same editable data; only the layout differs,
  * so switching views never loses a half-typed rename.
@@ -331,7 +390,8 @@ function TeamRow(props: {
 
   return (
     <div
-      className={`rounded-xl border ${
+      data-flip={`team:${props.league}:${team.name}`}
+      className={`flip-item rounded-xl border ${
         grid ? "flex flex-col gap-2 p-3" : "flex flex-wrap items-center gap-2 px-3 py-2"
       } ${isLight ? "border-slate-200 bg-slate-50" : "border-slate-800 bg-slate-950/60"}`}
     >
@@ -482,6 +542,8 @@ export default function App() {
   const [activeTeamLeague, setActiveTeamLeague] = useState<string>("");
   /** How the team list is drawn: a single column of rows, or a tile grid. */
   const [teamViewMode, setTeamViewMode] = useState<"list" | "grid">("list");
+  /** Glides rows between their list and grid positions on the view switch. */
+  const captureFlip = useFlipLayout(true)
   /** Free-text filter across every league, so a name can be found without
    *  opening each league in turn once the list grows past a few hundred. */
   const [teamSearch, setTeamSearch] = useState("");
@@ -3182,7 +3244,10 @@ export default function App() {
                 >
                   <button
                     type="button"
-                    onClick={() => setTeamViewMode("list")}
+                    onClick={() => {
+                      captureFlip();
+                      setTeamViewMode("list");
+                    }}
                     title={language === "mm" ? "စာရင်းပုံစံ" : "List view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "list"
@@ -3197,7 +3262,10 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTeamViewMode("grid")}
+                    onClick={() => {
+                      captureFlip();
+                      setTeamViewMode("grid");
+                    }}
                     title={language === "mm" ? "ဇယားကွက်ပုံစံ" : "Grid view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "grid"
@@ -3245,7 +3313,7 @@ export default function App() {
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 view-switch">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                         {group.teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}
@@ -3278,8 +3346,8 @@ export default function App() {
                   <div
                     className={
                       teamViewMode === "grid"
-                        ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 view-switch"
-                        : "space-y-2 view-switch"
+                        ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2"
+                        : "space-y-2"
                     }
                   >
                   {leagueTeams.length === 0 ? (
@@ -3298,12 +3366,13 @@ export default function App() {
                     filteredLeagueGroups.map((group) => (
                       <button
                         key={group.league}
+                        data-flip={`league:${group.league}`}
                         type="button"
                         onClick={() => {
                           setActiveTeamLeague(group.league);
                           setTeamNameDraft("");
                         }}
-                        className={`flex items-center justify-between text-sm font-medium transition ${
+                        className={`flip-item flex items-center justify-between text-sm font-medium transition ${
                           teamViewMode === "grid"
                             ? // Tiles: league name over its team count, centred,
                               // so the card is readable on its own.
@@ -3434,7 +3503,7 @@ export default function App() {
                       // List = one full-width row per team; Grid = tiles, two or
                       // three to a row, so a long roster is scanned by eye
                       // instead of read line by line.
-                      <div className={teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 view-switch" : "space-y-2 view-switch"}>
+                      <div className={teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2" : "space-y-2"}>
                         {filteredLeagueGroups[0].teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}

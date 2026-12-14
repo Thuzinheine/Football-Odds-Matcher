@@ -153,43 +153,27 @@ strong {
   transition-duration: 220ms;
 }
 
-/* Switching views re-renders the list, so new tiles should ease in
-   rather than pop. Only on insert — editing a name must not flicker. */
-@keyframes tileIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+/* Switching views should read as one movement, not a jump.
+ *
+ * The first attempt gave every row and tile a CSS keyframe that faded it
+ * in on insert. That backfired: React reuses the elements across the
+ * switch, so the animation only restarted when the `key` changed — and
+ * with the key changed it restarted on every single render, leaving
+ * tiles stacked at opacity 0 and blinking rather than animating.
+ *
+ * A FLIP is the right tool here: measure where each item sits, let React
+ * commit the new layout, then translate it back from its old rect and
+ * release. The items are never hidden or re-created, so nothing can
+ * flash, and the movement is continuous even though the DOM jumped.
+ */
+.flip-item {
+  will-change: transform;
 }
-
-.view-switch > * {
-  animation: tileIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Stagger the first few tiles so a grid fills in rather than arriving
-   all at once. Capped by the nth-child list, so a long roster does not
-   wait on a slow cascade. */
-.view-switch > *:nth-child(1) { animation-delay: 0ms; }
-.view-switch > *:nth-child(2) { animation-delay: 24ms; }
-.view-switch > *:nth-child(3) { animation-delay: 48ms; }
-.view-switch > *:nth-child(4) { animation-delay: 72ms; }
-.view-switch > *:nth-child(5) { animation-delay: 96ms; }
-.view-switch > *:nth-child(6) { animation-delay: 120ms; }
-.view-switch > *:nth-child(n + 7) { animation-delay: 140ms; }
 
 /* Respect the OS "reduce motion" setting: keep the fade, drop the movement. */
 @media (prefers-reduced-motion: reduce) {
   .transition {
     transition-duration: 1ms;
-  }
-  .view-switch > * {
-    animation: fadeIn 0.15s ease-out both;
-    animation-delay: 0ms !important;
-    transform: none;
   }
 }
 
