@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "node ./node_modules/tsx/dist/cli.mjs dev-server.ts",
     "build": "node ./node_modules/vite/bin/vite.js build && node ./node_modules/esbuild/bin/esbuild server.ts --format=esm --platform=node --packages=external --outfile=server.js --log-level=warning && node ./node_modules/esbuild/bin/esbuild index.server.ts --format=esm --platform=node --packages=external --outfile=index.server.js --log-level=warning",

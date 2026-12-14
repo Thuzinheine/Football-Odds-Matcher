@@ -46,11 +46,25 @@ function reportFailure(res, err) {
 }
 
 // Vercel needs the returned promise so the invocation outlives the
-// response flush, which is why this is async and awaited below.
+// response flush, which is why this is async.
+//
+// Express's app is a plain (req, res) => void callable, not a promise: it
+// has already started its own work by the time it returns. So the upload
+// below has to wait for `res` to finish, or the platform sees the handler
+// settle with nothing written and answers 500 itself.
 async function handler(req, res) {
   try {
     const app = await getApp();
-    app(req, res);
+    await new Promise((resolve, reject) => {
+      const done = (err) => (err ? reject(err) : resolve());
+      res.once("finish", () => done());
+      res.once("close", () => done());
+      try {
+        app(req, res, done);
+      } catch (err) {
+        done(err);
+      }
+    });
   } catch (err) {
     reportFailure(res, err);
   }
