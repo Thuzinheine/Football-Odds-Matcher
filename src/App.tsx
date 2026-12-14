@@ -4,7 +4,6 @@
  */
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { flushSync } from "react-dom";
 import {
   RefreshCw,
   ArrowRightLeft,
@@ -309,66 +308,20 @@ function AliasAdder(props: {
 }
 
 /**
- * A `view-transition-name` has to be a CSS identifier: no spaces, no
- * Myanmar script, and unique per element. Team and league names have all
- * three problems, so each id is folded into a short stable hash. The same
- * team keeps the same name across both views, which is exactly what makes
- * the browser treat its row and its tile as one shared element.
+ * The List ⇄ Grid switch, and what is deliberately not in it.
+ *
+ * Three approaches were tried and each was rejected: a staggered
+ * keyframe wave, a FLIP, and a View Transition. All three shared a flaw
+ * that no amount of tuning fixed — a row is 975px and a tile is 322px,
+ * so anything that interpolates between the two layouts has to invent
+ * positions for every card mid-flight, and it reads as cards crossing or
+ * scrambling rather than as one movement.
+ *
+ * So the layout now commits instantly and only the contents fade. There
+ * is no measured geometry, no animation of width or position, and
+ * therefore nothing that can be caught half-way. `fade-swap` remounts
+ * the list on each view change so the fade restarts.
  */
-function vtName(id: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return `vt-${(h >>> 0).toString(36)}`;
-}
-
-/**
- * The List ⇄ Grid switch, done as a view transition with a shared element.
- *
- * This is the pattern 2026 UIs converge on, in browsers and in native:
- * `document.startViewTransition` snapshots the old layout, React commits
- * the new one, and the browser is given `::view-transition-*` names for
- * the crossfade. Because each row carries `view-transition-name`, a team
- * becomes a genuinely shared element — the browser slides the same box
- * from its row onto its tile (or back), and only the things that are not
- * shared cross-fade.
- *
- * The earlier attempts animated the DOM by hand (keyframes, then FLIP).
- * Both had the same flaw: a row is 975px and a tile is 322px, so anything
- * that interpolates between them has to invent positions for nine tiles
- * mid-flight, and it looks like a scramble. Here the browser owns the
- * compositor-level tween, so width and position move together, on their
- * own layer, and nothing is ever caught half-way.
- *
- * `flushSync` is what lets the callback be synchronous inside
- * `startViewTransition`: React must have committed before the browser
- * takes its "after" snapshot, or the transition sees no change at all.
- *
- * Falls back to a plain state change where the API is missing or the
- * user has asked for reduced motion. Also used for the identity sweep of
- * `clip-path`, which is a no-op for the visuals but lets a stale snapshot
- * never linger.
- */
-function useViewTransition() {
-  return (apply: () => void) => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || typeof document.startViewTransition !== "function") {
-      apply();
-      return;
-    }
-    document.startViewTransition(() => {
-      try {
-        flushSync(apply);
-      } catch (err) {
-        // A nested render (e.g. from a transition already in flight) would
-        // throw; never let the animation path break the switch itself.
-        console.warn("[view-transition] falling back to a plain update", err);
-      }
-    });
-  };
-}
 
 /**
  * One saved team, drawn either as a full-width row (list) or as a tile
@@ -396,8 +349,7 @@ function TeamRow(props: {
 
   return (
     <div
-      style={{ viewTransitionName: vtName(`team:${props.league}:${team.name}`) }}
-      className={`vt-item rounded-xl border ${
+      className={`rounded-xl border ${
         grid ? "flex flex-col gap-2 p-3" : "flex flex-wrap items-center gap-2 px-3 py-2"
       } ${isLight ? "border-slate-200 bg-slate-50" : "border-slate-800 bg-slate-950/60"}`}
     >
@@ -556,9 +508,6 @@ export default function App() {
       return "list";
     }
   });
-  /** Runs the List ⇄ Grid switch as a shared-element view transition. */
-  const withViewTransition = useViewTransition();
-
   /** Switches and remembers the view, so a refresh reopens the same way. */
   const changeTeamView = (mode: "list" | "grid") => {
     setTeamViewMode(mode);
@@ -3266,7 +3215,7 @@ export default function App() {
                 >
                   <button
                     type="button"
-                    onClick={() => withViewTransition(() => changeTeamView("list"))}
+                    onClick={() => changeTeamView("list")}
                     title={language === "mm" ? "စာရင်းပုံစံ" : "List view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "list"
@@ -3281,7 +3230,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => withViewTransition(() => changeTeamView("grid"))}
+                    onClick={() => changeTeamView("grid")}
                     title={language === "mm" ? "ဇယားကွက်ပုံစံ" : "Grid view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "grid"
@@ -3329,7 +3278,7 @@ export default function App() {
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                      <div key={teamViewMode} className="fade-swap grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                         {group.teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}
@@ -3360,11 +3309,12 @@ export default function App() {
                       Grid switch as the teams inside a league, so one control
                       governs the whole page instead of half of it. */}
                   <div
-                    className={
+                    key={teamViewMode}
+                    className={`fade-swap ${
                       teamViewMode === "grid"
                         ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2"
                         : "space-y-2"
-                    }
+                    }`}
                   >
                   {leagueTeams.length === 0 ? (
                     <p className={`text-sm py-8 text-center ${isLight ? "text-slate-500" : "text-slate-400"}`}>
@@ -3382,14 +3332,12 @@ export default function App() {
                     filteredLeagueGroups.map((group) => (
                       <button
                         key={group.league}
-                        data-flip={`league:${group.league}`}
-                        style={{ viewTransitionName: vtName(`league:${group.league}`) }}
                         type="button"
                         onClick={() => {
                           setActiveTeamLeague(group.league);
                           setTeamNameDraft("");
                         }}
-                        className={`vt-item flex items-center justify-between text-sm font-medium transition ${
+                        className={`flex items-center justify-between text-sm font-medium transition ${
                           teamViewMode === "grid"
                             ? // Tiles: league name over its team count, centred,
                               // so the card is readable on its own.
@@ -3520,7 +3468,12 @@ export default function App() {
                       // List = one full-width row per team; Grid = tiles, two or
                       // three to a row, so a long roster is scanned by eye
                       // instead of read line by line.
-                      <div className={teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2" : "space-y-2"}>
+                      <div
+                        key={teamViewMode}
+                        className={`fade-swap ${
+                          teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2" : "space-y-2"
+                        }`}
+                      >
                         {filteredLeagueGroups[0].teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}

@@ -115,19 +115,26 @@ strong {
   font-weight: 300 !important;
 }
 
+/* Pages and the List ⇄ Grid switch fade in. Opacity only: no slide, no
+ * scale, no stagger. A 6px rise was tried here and read as a twitch on
+ * a layout that is already changing shape, so the movement is gone. */
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 
 .animate-fadeIn {
   animation: fadeIn 0.25s ease-out;
+}
+
+/* The view switch uses the same fade, but quicker: it runs on every
+ * toggle, so it should feel like a redraw, not an entrance. */
+.fade-swap {
+  animation: fadeIn 0.14s ease-out;
 }
 
 /* ------------------------------------------------------------------ *
@@ -154,66 +161,27 @@ strong {
 }
 
 /* ------------------------------------------------------------------ *
- * View Transitions — the List ⇄ Grid switch
+ * The List ⇄ Grid switch fades, and does nothing else.
  *
- * `document.startViewTransition` gives the browser a snapshot of the old
- * layout and another of the new one, and it tweens between them on the
- * compositor. Rows and tiles carry a matching `view-transition-name`, so
- * each team becomes a shared element: the same box slides from its row
- * onto its tile and back, rather than two boxes being faded through each
- * other.
+ * Two shapes had already been tried here and both were rejected: a
+ * staggered keyframe wave, and a View Transition that slid each row onto
+ * its tile. Anything that interpolates geometry is working from a 975px
+ * row into a 322px tile, and no curve made that read as one movement.
  *
- * Only things without a name of their own (the toolbar, the card frame)
- * are left to the default crossfade, which is what keeps the whole page
- * from blinking.
+ * So the switch no longer animates the layout at all. It commits
+ * instantly, and only the contents fade in: `fadeIn` in the base sheet
+ * runs on the item list every time the view changes. Nothing moves, so
+ * nothing can scramble, and the 140ms is short enough to feel like a
+ * redraw rather than motion.
  * ------------------------------------------------------------------ */
 
-/* The container holds still: no zoom, no slide, no crossfade. Only the
-   named elements move, so the page never appears to jump. */
-::view-transition-group(root),
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-
-/* A team card travelling between its list row and its grid tile. The
-   curve is a soft ease-out; 320ms reads as deliberate without lagging. */
-::view-transition-group(*) {
-  animation-duration: 320ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* The moving snapshot must not fade at either end. Without this the
-   browser crossfades the old and new boxes on top of each other and the
-   card looks like it doubles for a moment. */
-::view-transition-old(*),
-::view-transition-new(*) {
-  animation-duration: 320ms;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(*):only-child {
-  animation: none;
-}
-::view-transition-new(*):only-child {
-  animation: none;
-}
-
-.vt-item {
-  /* The name is applied inline per element; nothing else needed here.
-     Kept as a hook so the list and grid share one class. */
-}
-
-/* Respect the OS "reduce motion" setting: keep the fade, drop the movement. */
+/* Respect the OS "reduce motion" setting: drop the fade as well. */
 @media (prefers-reduced-motion: reduce) {
   .transition {
     transition-duration: 1ms;
   }
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation-duration: 1ms !important;
+  .animate-fadeIn {
+    animation: none !important;
   }
 }
 
