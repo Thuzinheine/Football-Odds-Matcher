@@ -1395,7 +1395,7 @@ export default function App() {
         >
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-md shadow-emerald-500/20">
-              <ArrowRightLeft className="w-5 h-5 text-slate-950" />
+              <ArrowRightLeft className="w-5 h-5 text-slate-950" strokeWidth={2.6} />
             </div>
             <div>
               <h1
@@ -1430,7 +1430,7 @@ export default function App() {
               setActiveTab("dashboard");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "dashboard"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1439,10 +1439,10 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <LayoutDashboard className="w-5 h-5" />
+              <LayoutDashboard className="w-5 h-5" strokeWidth={2.4} />
               <span>{t("dash")}</span>
             </div>
-            <ChevronRight className="w-4 h-4 opacity-60" />
+            <ChevronRight className="w-4 h-4 opacity-60" strokeWidth={2.6} />
           </button>
 
           <button
@@ -1450,7 +1450,7 @@ export default function App() {
               setActiveTab("scan");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "scan"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1459,7 +1459,7 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <ScanText className="w-5 h-5" />
+              <ScanText className="w-5 h-5" strokeWidth={2.4} />
               <span>{t("scan")}</span>
             </div>
             <span
@@ -1478,7 +1478,7 @@ export default function App() {
               setActiveTab("compare");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "compare"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1487,7 +1487,7 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <Scale className="w-5 h-5" />
+              <Scale className="w-5 h-5" strokeWidth={2.4} />
               <span>{t("compare")}</span>
             </div>
             <span
@@ -1506,7 +1506,7 @@ export default function App() {
               setActiveTab("history");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "history"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1515,7 +1515,7 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <History className="w-5 h-5" />
+              <History className="w-5 h-5" strokeWidth={2.4} />
               <span>{t("history")}</span>
             </div>
             <span
@@ -1536,7 +1536,7 @@ export default function App() {
               setActiveTab("teamNames");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "teamNames"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1545,7 +1545,7 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <Users className="w-5 h-5" />
+              <Users className="w-5 h-5" strokeWidth={2.4} />
               <span>{language === "mm" ? "အသင်းနာမည်များ" : "Team Names"}</span>
             </div>
             <span
@@ -1566,7 +1566,7 @@ export default function App() {
               setActiveTab("settings");
               setMobileMenuOpen(false);
             }}
-            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-bold text-sm transition ${
               activeTab === "settings"
                 ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
                 : isLight
@@ -1575,10 +1575,10 @@ export default function App() {
             }`}
           >
             <div className="flex items-center gap-3.5">
-              <SettingsIcon className="w-5 h-5" />
+              <SettingsIcon className="w-5 h-5" strokeWidth={2.4} />
               <span>{t("settings")}</span>
             </div>
-            <ChevronRight className="w-4 h-4 opacity-60" />
+            <ChevronRight className="w-4 h-4 opacity-60" strokeWidth={2.6} />
           </button>
         </nav>
 
@@ -1618,6 +1618,7 @@ export default function App() {
                 className={`w-4 h-4 ${
                   keyActive ? goodText : isLight ? "text-slate-400" : "text-slate-500"
                 }`}
+                strokeWidth={2.6}
               />
               {/* the dot is the status: filled green when a key exists */}
               <span
@@ -1635,14 +1636,14 @@ export default function App() {
 
             <span className="min-w-0 flex-1">
               <span
-                className={`block text-xs font-semibold leading-tight truncate ${
+                className={`block text-xs font-bold leading-tight truncate ${
                   isLight ? "text-slate-800" : "text-slate-100"
                 }`}
               >
                 {apiProvider === "openrouter" ? "OpenRouter" : "Google Gemini"}
               </span>
               <span
-                className={`mt-0.5 block text-[11px] leading-tight truncate ${
+                className={`mt-0.5 block text-[11px] font-medium leading-tight truncate ${
                   keyActive
                     ? isLight
                       ? "text-slate-500 font-mono"

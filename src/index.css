@@ -58,11 +58,23 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Digital readouts (clock, odds, keyboard shortcuts) stay monospaced so
-   digits line up in the table columns; Myanmar inside them still falls
-   through to Z06-Walone. */
+/* Digital readouts (clock, odds, keyboard shortcuts).
+ *
+ * These used to be a genuine monospace stack (Cascadia Mono / Consolas)
+ * so the digits lined up in the table columns. That made the price
+ * columns look like a different typeface from the rest of the page.
+ *
+ * Instead we keep the SAME rounded face as the body text (Figtree) and
+ * ask it for tabular figures: every digit gets an identical advance
+ * width, so columns still line up but nothing looks out of place.
+ * Figtree ships proportional digits by default; `tabular-nums` switches
+ * the OpenType `tnum` feature on. Myanmar inside these cells still falls
+ * through to Z06-Walone because Figtree carries no Myanmar glyphs. */
 .font-mono {
-  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "Z06-Walone", monospace;
+  --font-mono: "Figtree", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 /* ------------------------------------------------------------------ *
