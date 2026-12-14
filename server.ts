@@ -439,6 +439,7 @@ const scanResponseSchema = {
           awayTeam: { type: Type.STRING },
           handicap: { type: Type.STRING },
           awayOdds: { type: Type.STRING },
+          homeHasArrow: { type: Type.BOOLEAN },
           awayHasArrow: { type: Type.BOOLEAN },
           goalLine: { type: Type.STRING },
           goalDown: { type: Type.STRING },
@@ -455,6 +456,7 @@ const scanResponseSchema = {
         // dropped from the output, which is why G ↓ used to come back empty.
         // Every column the table shows must be required.
         required: [
+          "league",
           "time",
           "homeTeam",
           "awayTeam",
@@ -462,6 +464,7 @@ const scanResponseSchema = {
           "goalLine",
           "goalDown",
           "awayOdds",
+          "homeHasArrow",
           "awayHasArrow",
           "prevHandicap",
           "prevAwayOdds",
@@ -659,7 +662,8 @@ Thoroughly and meticulously parse EVERY single match visible in this printed LOC
 - goalLine: The "G ↑" column — the FAR-LEFT column of the sheet (e.g. "3 -50", "3 =", "2 -"). It belongs to the team marked with "↑". REQUIRED: "" only when that cell is visually empty.
 - goalDown: The "G ↓" column — the FAR-RIGHT column of the sheet (e.g. "3 +30", "3 -", "2 +90"). It belongs to the OTHER team (the one without "↑"). REQUIRED: "" only when that cell is visually empty.
 - overOdds / underOdds: This sheet has NO separate Over/Under column — always return "".
-- awayHasArrow: true when the AWAY team (right-hand team cell) carries the "↑", otherwise false. Only one of the two teams per row carries an arrow.
+- homeHasArrow: true when the HOME team (left-hand team cell) carries the "↑", otherwise false.
+- awayHasArrow: true when the AWAY team (right-hand team cell) carries the "↑", otherwise false. (If neither team carries "↑", both are false.)
 - prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: ONLY for updated sheets.
 
 THE COLUMN ORDER IS FIXED — read the sheet strictly left to right:
@@ -672,13 +676,13 @@ The "↑" is printed immediately BEFORE one of the two team names, and the arrow
           2 -60 |           | 12:15 | ↑ဂျူဗင်တပ်  | 2 +40 |            ← arrow RIGHT (bodies swapped)
 
 Rules:
-  - The team carrying "↑" is on the side where the FILLED-IN Body sits. The other team's Body cell is blank.
-  - "↑" on the LEFT team → goalLine (G ↑) = far-left, handicap (Body 1) = left Body, awayOdds (Body 2) = right Body, goalDown (G ↓) = far-right, and awayHasArrow = false.
-  - "↑" on the RIGHT team → goalDown (G ↓) = far-RIGHT, awayOdds (Body 2) = right Body, handicap (Body 1) = left Body, goalLine (G ↑) = far-left, and awayHasArrow = true.
+  - "↑" on the LEFT team → goalLine (G ↑) = far-left, handicap (Body 1) = left Body, awayOdds (Body 2) = right Body, goalDown (G ↓) = far-right, homeHasArrow = true, awayHasArrow = false.
+  - "↑" on the RIGHT team → goalDown (G ↓) = far-RIGHT, awayOdds (Body 2) = right Body, handicap (Body 1) = left Body, goalLine (G ↑) = far-left, homeHasArrow = false, awayHasArrow = true.
+  - No "↑" on either team (e.g. true level ball "= -10" / "= -10") → homeHasArrow = false, awayHasArrow = false.
   - Never assume the arrow is always on one side: check every row individually.
   - The far-left G ↑ and the far-right G ↓ are two different numbers. Never merge them, never leave goalDown empty when the sheet prints a value.
 
-EVERY ROW MUST CONTAIN ALL OF THESE KEYS: time, homeTeam, awayTeam, handicap, goalLine, goalDown, awayOdds, awayHasArrow, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
+EVERY ROW MUST CONTAIN ALL OF THESE KEYS: league, time, homeTeam, awayTeam, handicap, goalLine, goalDown, awayOdds, homeHasArrow, awayHasArrow, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
 Omitting a key is worse than returning "": a missing key is treated as a bug. Always read BOTH the far-left G ↑ and the far-right G ↓ for every single row.
 
 READING THE PRICE-UPDATE MARKUP (very important):
@@ -697,69 +701,104 @@ CRITICAL ACCURACY RULES:
   Worked examples (exact column order: G ↑ | Body | ↑ team | time | team | Body | G ↓):
     "3 -50 | 1 -70 | ↑အယ်ခမာ | 12:15 | စတမ်းဂရုပ် | 1 +50 | 3 +30"
       → arrow on the LEFT team, so: homeTeam="အယ်ခမာ", awayTeam="စတမ်းဂရုပ်",
-        goalLine="3 -50", handicap="1 -70", awayOdds="1 +50", goalDown="3 +30", awayHasArrow=false
+        goalLine="3 -50", handicap="1 -70", awayOdds="1 +50", goalDown="3 +30", homeHasArrow=true, awayHasArrow=false
     "3 +60 | = -60 | ↑မာဆေး | 12:15 | ဆယ်တာဘိဂို | = +40 | 3 -80"
-      → goalLine="3 +60", handicap="= -60", awayOdds="= +40", goalDown="3 -80"
+      → goalLine="3 +60", handicap="= -60", awayOdds="= +40", goalDown="3 -80", homeHasArrow=true, awayHasArrow=false
     "3 -10 | 1 -50 | ဘီလီစတုန်း | 12:15 | ပွဲလှ | ↑ 1 +30 | 3 -10"  (arrow on the RIGHT team)
       → arrow on ပွဲလှ, so: homeTeam="ဘီလီစတုန်း", awayTeam="ပွဲလှ",
-        goalLine="3 -10", handicap="1 -50", awayOdds="1 +30", goalDown="3 -10", awayHasArrow=true
+        goalLine="3 -10", handicap="1 -50", awayOdds="1 +30", goalDown="3 -10", homeHasArrow=false, awayHasArrow=true
 - Return ONLY valid JSON with key "scannedMatches".`;
 
       /**
-       * Online betting sites lay a fixture out completely differently from the
-       * printed Burmese sheet: no "↑" arrow, no left G column, and each fixture
-       * takes TWO stacked lines. The printed-sheet prompt above does not apply.
+       * Online betting sites quote direct single prices (ဒဲ့ကြေး) for both Body
+       * and Over/Under, laid out as two stacked lines per fixture. We store them
+       * into the SAME 7-column table schema as Local:
+       *   Home upper team → Body 1 (handicap) filled, Body 2 (awayOdds) = "", homeHasArrow = true
+       *   Away upper team → Body 1 (handicap) = "", Body 2 (awayOdds) filled, awayHasArrow = true
+       *   Over/Under line → G ↑ (goalLine) filled, G ↓ (goalDown) = ""
        */
-      const onlinePrompt = `You are an expert sports betting OCR parser. Parse EVERY fixture visible in this ONLINE betting-site screenshot.
-The site lists each fixture as a PAIR of stacked lines inside a dark block:
+      const onlinePrompt = `You are an expert sports betting OCR parser. Parse EVERY fixture visible in this ONLINE betting-site screenshot into the same 7-column table layout used for the Local sheet.
 
-  line 1 (teams):   [home team name]            [Body value]            [away team name]        [goal value?]
-  line 2 (goals):   Over                        [Over/Under value]      Under
+The online site lists each fixture as a PAIR of stacked lines inside a dark block:
 
-A real example:
-  "လာဇီယို                     (blank)                       ရှီးအား                    = -65"
-  "Over                        3 +10                         Under"
+  line 1 (teams):   [home team]        [home Body price?]        [away team]        [away Body price?]
+  line 2 (goals):   Over               [Goal Over/Under price]   Under
 
-Field mapping — read the TEAMS line and the GOALS line separately:
-- league: the tournament title printed on its own banded row (e.g. "Italy Serie A", "English Premier League").
-  It applies to every fixture below it until the next league row appears. Dots/clock icons are decoration, ignore them.
-- time: the clock only, exactly as printed after "ပွဲချိန် :" — e.g. "6:00 PM".
-  DROP the date (13-12-2026) and the "ပွဲချိန် :" label; the table shows the
-  clock alone, just like the printed sheet.
-- homeTeam: the LEFT team name. awayTeam: the RIGHT team name.
-- overOdds: the number in the middle of the GOALS line, on the "Over" row (e.g. "3 +10", "2 -25", "3 -55"). REQUIRED: "" only when blank.
-- underOdds: this site prints the literal word "Under" with no number — always return "".
+HOW THE SITE SHOWS DIRECT ODDS (ဒဲ့ပေါက်ကြေး) & THE UPPER TEAM (အပေါ်အသင်း / ↑):
+- Every fixture shows ONE direct Body price on Line 1, sitting immediately AFTER the upper team (အပေါ်အသင်း):
+  1) Price printed BETWEEN the two teams (right after the LEFT / Home team):
+     Example: "အင်တာမီလန်        2 +65        တိုရီနို        (blank)"
+     → HOME team (အင်တာမီလန်) is the upper team (↑)!
+     → homeHasArrow = true, awayHasArrow = false
+     → handicap (Body 1) = "2 +65"
+     → awayOdds (Body 2) = ""
+  2) Price printed on the FAR RIGHT (right after the RIGHT / Away team):
+     Example: "လာဇီယို        (blank)        ရိုးမား        = -65"
+     → AWAY team (ရိုးမား) is the upper team (↑)!
+     → homeHasArrow = false, awayHasArrow = true
+     → handicap (Body 1) = ""
+     → awayOdds (Body 2) = "= -65"   (KEEP the "=" sign verbatim! Do NOT strip "="!)
+- Every fixture shows ONE direct Goal Over/Under price in the middle of Line 2 ("Over   [value]   Under"):
+     Example: "Over        3 +10        Under"
+     → goalLine (G ↑) = "3 +10"
+     → goalDown (G ↓) = ""           (ALWAYS empty for online sheets!)
+     → overOdds = "3 +10", underOdds = ""
 
-HOW THE SITE MARKS THE ပေါ်အသင်း (the team that carries the price):
-- A Body value printed BETWEEN the two names belongs to the LEFT team.
-    "အင်တာမီလန်        2 +65        တိုရီနို"     → အင်တာမီလန် is the ပေါ်အသင်း
-- A "=" value printed AFTER the RIGHT name (far right, e.g. "= -65") means the
-  RIGHT team is the ပေါ်အသင်း, and the number is its price.
-    "ဆန်းဒါးလန်း                        နော်တင်ဟမ်ဖောက်     = -65"   → နော်တင်ဟမ်ဖောက် is the ပေါ်အသင်း, its price is "-65"
-- The site quotes every price DIRECTLY — copy the digits exactly as printed. Never
-  recompute, adjust or "repair" a number.
+Field mapping:
+- league: Tournament title on its own grey banded header row (e.g. "Italy Serie A", "Spanish La Liga", "France Ligue 1", "English Premier League"). Applies to every fixture below it until the next league header row appears. Ignore star icons.
+- time: Clock ONLY, extracted from "ပွဲချိန် : DD-MM-YYYY H:MM PM" → return ONLY "6:00 PM", "7:30 PM", "8:30 PM". DROP "ပွဲချိန် :" and DROP the date.
+- homeTeam: Exact LEFT team name (Burmese/English as written, e.g. "လာဇီယို", "အက်သလက်တီကို", "ဆန်းဒါးလန်း", "AFC ဘုန်းမောက်").
+- awayTeam: Exact RIGHT team name (e.g. "ရိုးမား", "ဗလန်စီယာ", "နော်တင်ဟမ်ဖောရက်", "တိုရီနို").
+- handicap (Body 1): Filled ONLY when the Body price is printed BETWEEN Home and Away (Home is upper team). Otherwise "".
+- awayOdds (Body 2): Filled ONLY when the Body price is printed on the FAR RIGHT after Away (Away is upper team). Keep "=" verbatim (e.g. "= -65", "= -30"). Otherwise "".
+- homeHasArrow: true when Body 1 (handicap) has the price; false otherwise.
+- awayHasArrow: true when Body 2 (awayOdds) has the price; false otherwise.
+- goalLine (G ↑): The yellow number in the middle of the "Over ... Under" line (e.g. "3 +10", "3 +65", "2 -25", "2 -15", "3 +80", "3 -55").
+- goalDown (G ↓): ALWAYS "" for online screenshots.
+- overOdds: Same value as goalLine.
+- underOdds: ALWAYS "".
+- prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: ALWAYS "".
 
-So fill these three fields from the ONE price the fixture shows:
-- handicap (Body 1): the price WITHOUT the "=" sign, as printed ("2 +65", "1 -55", "-65", "-30").
-- awayOdds (Body 2): ALWAYS "" — this site has no second Body price.
-- awayHasArrow: true when the ပေါ်အသင်း is the RIGHT/away team (the "= ..." form),
-  false when it is the LEFT/home team (the value printed between the names).
+WORKED EXAMPLES FROM REAL SCREENSHOTS:
+1) Italy Serie A | ပွဲချိန် : 13-12-2026 6:00 PM
+   Line 1: "လာဇီယို  |  (blank)  |  ရိုးမား  |  = -65"
+   Line 2: "Over     |  3 +10    |  Under"
+   → league="Italy Serie A", time="6:00 PM", homeTeam="လာဇီယို", awayTeam="ရိုးမား",
+     handicap="", awayOdds="= -65", homeHasArrow=false, awayHasArrow=true,
+     goalLine="3 +10", goalDown="", overOdds="3 +10", underOdds=""
 
-- goalLine / goalDown: ALWAYS "" — this site has no "G ↑" / "G ↓" columns. Any
-  far-right "= ..." number is that team's price (see awayHasArrow above),
-  never a goal value.
-- prevHandicap / prevAwayOdds / prevGoalLine / prevGoalDown: always "" (online screenshots show only current prices).
+2) Spanish La Liga | ပွဲချိန် : 13-12-2026 7:30 PM
+   Line 1: "အက်သလက်တီကို  |  1 -55  |  ဗလန်စီယာ  |  (blank)"
+   Line 2: "Over          |  3 +65  |  Under"
+   → league="Spanish La Liga", time="7:30 PM", homeTeam="အက်သလက်တီကို", awayTeam="ဗလန်စီယာ",
+     handicap="1 -55", awayOdds="", homeHasArrow=true, awayHasArrow=false,
+     goalLine="3 +65", goalDown="", overOdds="3 +65", underOdds=""
 
-EVERY ROW MUST CONTAIN ALL OF THESE KEYS: league, time, homeTeam, awayTeam, handicap, awayOdds, awayHasArrow,
+3) English Premier League | ပွဲချိန် : 13-12-2026 8:30 PM
+   Line 1: "ဆန်းဒါးလန်း  |  (blank)  |  နော်တင်ဟမ်ဖောရက်  |  = -65"
+   Line 2: "Over        |  2 -15    |  Under"
+   → league="English Premier League", time="8:30 PM", homeTeam="ဆန်းဒါးလန်း", awayTeam="နော်တင်ဟမ်ဖောရက်",
+     handicap="", awayOdds="= -65", homeHasArrow=false, awayHasArrow=true,
+     goalLine="2 -15", goalDown="", overOdds="2 -15", underOdds=""
+
+4) Italy Serie A | ပွဲချိန် : 13-12-2026 8:30 PM
+   Line 1: "အင်တာမီလန်  |  2 +65  |  တိုရီနို  |  (blank)"
+   Line 2: "Over       |  3 -55  |  Under"
+   → league="Italy Serie A", time="8:30 PM", homeTeam="အင်တာမီလန်", awayTeam="တိုရီနို",
+     handicap="2 +65", awayOdds="", homeHasArrow=true, awayHasArrow=false,
+     goalLine="3 -55", goalDown="", overOdds="3 -55", underOdds=""
+
+EVERY ROW MUST CONTAIN ALL OF THESE KEYS: league, time, homeTeam, awayTeam, handicap, awayOdds, homeHasArrow, awayHasArrow,
 goalLine, goalDown, overOdds, underOdds, prevHandicap, prevAwayOdds, prevGoalLine, prevGoalDown.
 
 CRITICAL ACCURACY RULES:
-- Never swap the left and right team names.
-- Do not lose the league title or the "ပွဲချိန် :" time line.
-- "Over" and "Under" are row labels, NOT team names — never put them in homeTeam/awayTeam.
-- Preserve signs (+, -, =) and spacing exactly.
-- Copy numbers verbatim: "3 +10" stays "3 +10". Never add, round or translate a price.
-- Read every fixture in the screenshot; do not stop halfway.
+- Never swap the left (Home) and right (Away) team names.
+- Never put an Away far-right price (like "= -65") into Body 1 (handicap) — it MUST go into Body 2 (awayOdds) with awayHasArrow=true.
+- Never put a Home middle price (like "2 +65") into Body 2 (awayOdds) — it MUST go into Body 1 (handicap) with homeHasArrow=true.
+- Never strip "=" from "= -65" or "= -30". Preserve signs (=, +, -) and digits verbatim.
+- Copy numbers verbatim: "3 +10" stays "3 +10", "3 +65" stays "3 +65", "2 -25" stays "2 -25". Never add, round, or recalculate any number.
+- "Over" and "Under" are labels, NOT team names.
+- Read EVERY fixture in the screenshot from top to bottom; do not skip any row.
 - Return ONLY valid JSON with key "scannedMatches".`;
 
       /** Printed sheets and betting-screen screenshots share only the league,
@@ -854,36 +893,93 @@ CRITICAL ACCURACY RULES:
       if (!Array.isArray(parsed.scannedMatches)) {
         parsed.scannedMatches = [];
       }
-      // Fill in every column so a field the model skipped still comes back as a
-      // present-but-empty value instead of vanishing from the response, and drop
-      // Over/Under figures a model may hallucinate for sheets that lack them.
-      parsed.scannedMatches = parsed.scannedMatches.map((r: any) => ({
-        league: r?.league ?? "",
-        time: r?.time ?? "",
-        homeTeam: r?.homeTeam ?? "",
-        awayTeam: r?.awayTeam ?? "",
-        handicap: r?.handicap ?? "",
-        homeOdds: r?.homeOdds ?? "",
-        awayOdds: r?.awayOdds ?? "",
-        awayHasArrow: r?.awayHasArrow === true || r?.awayHasArrow === "true",
-        goalLine: r?.goalLine ?? "",
-        goalDown: r?.goalDown ?? "",
-        // Online screenshots carry a real Over/Under row; printed sheets do not.
-        overOdds: sheetType === "online" ? r?.overOdds ?? "" : "",
-        underOdds: sheetType === "online" ? r?.underOdds ?? "" : "",
-        prevHandicap: r?.prevHandicap ?? "",
-        prevAwayOdds: r?.prevAwayOdds ?? "",
-        prevGoalLine: r?.prevGoalLine ?? "",
-        prevGoalDown: r?.prevGoalDown ?? "",
-      }));
-      const missingGoalDown = parsed.scannedMatches.filter((r: any) => !r.goalDown).length;
-      if (missingGoalDown > 0) {
-        console.warn(
-          `[scan ${sheetType}/${mode}] ${missingGoalDown}/${parsed.scannedMatches.length} rows had no G ↓ value ` +
-            `(model omitted it or the cell was blank)`
-        );
-      }
+      const cleanClockOnly = (raw: unknown): string => {
+        const value = String(raw ?? "").trim();
+        if (!value) return "";
+        const withoutLabel = value.replace(/^[^:\d]*:\s*/, "").trim() || value;
+        const clock = withoutLabel.replace(/\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}/g, " ").replace(/\s+/g, " ").trim();
+        return clock || withoutLabel;
+      };
+
+      // Normalize every scanned row into the exact 7-column table schema.
+      parsed.scannedMatches = parsed.scannedMatches.map((r: any) => {
+        let handicap = String(r?.handicap ?? "").trim();
+        let awayOdds = String(r?.awayOdds ?? "").trim();
+        let goalLine = String(r?.goalLine ?? "").trim();
+        let goalDown = String(r?.goalDown ?? "").trim();
+        let overOdds = String(r?.overOdds ?? "").trim();
+        let underOdds = String(r?.underOdds ?? "").trim();
+        let homeHasArrow = r?.homeHasArrow === true || r?.homeHasArrow === "true";
+        let awayHasArrow = r?.awayHasArrow === true || r?.awayHasArrow === "true";
+        const time = sheetType === "online" ? cleanClockOnly(r?.time) : String(r?.time ?? "").trim();
+
+        if (sheetType === "online") {
+          // Guard against a model placing the single direct Body price in the wrong Body column.
+          if (awayHasArrow && !awayOdds && handicap) {
+            awayOdds = handicap;
+            handicap = "";
+          } else if (homeHasArrow && !handicap && awayOdds) {
+            handicap = awayOdds;
+            awayOdds = "";
+          }
+
+          if (handicap && !awayOdds) {
+            homeHasArrow = true;
+            awayHasArrow = false;
+          } else if (awayOdds && !handicap) {
+            homeHasArrow = false;
+            awayHasArrow = true;
+          }
+
+          // Online Over/Under is a direct price → display in G ↑ (goalLine), keep G ↓ empty.
+          if (!goalLine && overOdds) {
+            goalLine = overOdds;
+          }
+          overOdds = goalLine;
+          underOdds = "";
+          goalDown = "";
+        } else {
+          overOdds = "";
+          underOdds = "";
+          if (awayHasArrow) {
+            homeHasArrow = false;
+          }
+        }
+
+        const arrowPicked = homeHasArrow || awayHasArrow;
+
+        return {
+          league: String(r?.league ?? "").trim(),
+          time,
+          homeTeam: String(r?.homeTeam ?? "").trim(),
+          awayTeam: String(r?.awayTeam ?? "").trim(),
+          handicap,
+          homeOdds: String(r?.homeOdds ?? "").trim(),
+          awayOdds,
+          homeHasArrow,
+          awayHasArrow,
+          arrowPicked,
+          goalLine,
+          goalDown,
+          overOdds,
+          underOdds,
+          prevHandicap: String(r?.prevHandicap ?? "").trim(),
+          prevAwayOdds: String(r?.prevAwayOdds ?? "").trim(),
+          prevGoalLine: String(r?.prevGoalLine ?? "").trim(),
+          prevGoalDown: String(r?.prevGoalDown ?? "").trim(),
+        };
+      });
+
       const goalDownCount = parsed.scannedMatches.filter((r: any) => r.goalDown).length;
+      if (sheetType === "local") {
+        const missingGoalDown = parsed.scannedMatches.length - goalDownCount;
+        if (missingGoalDown > 0) {
+          console.warn(
+            `[scan ${sheetType}/${mode}] ${missingGoalDown}/${parsed.scannedMatches.length} rows had no G ↓ value ` +
+              `(model omitted it or the cell was blank)`
+          );
+        }
+      }
       parsed.scanDebug = {
         rows: parsed.scannedMatches.length,
         goalDownFilled: goalDownCount,
@@ -938,12 +1034,21 @@ ${JSON.stringify(localScanned, null, 2)}
 Online Scanned Data:
 ${JSON.stringify(onlineScanned, null, 2)}
 
-Myanmar Odds Reference Rules:
+Myanmar Odds & Stored Table Rules:
+- Both Local and Online rows use the same 7-column table schema:
+  - handicap = Body 1 (Home team side Body price)
+  - awayOdds = Body 2 (Away team side Body price)
+  - arrowPicked + awayHasArrow = which team carries "↑" (the upper / favorite team, အပေါ်အသင်း):
+    - arrowPicked=true, awayHasArrow=false → HOME team is upper team (↑)
+    - arrowPicked=true, awayHasArrow=true  → AWAY team is upper team (↑)
+  - goalLine = G ↑ (Goal Over / direct Goal line)
+  - goalDown = G ↓ (Goal Under on Local; empty on Online because Online quotes a direct single Over/Under line in goalLine)
+- On Online sheets, Body is quoted directly (ဒဲ့ပေါက်): ONLY the upper team's Body cell is filled (Body 1 if Home is upper, Body 2 if Away is upper), and Goal Over/Under is quoted directly in goalLine (G ↑).
 - "=" means 0 (level ball / သရေ). "= +50" means level ball with +50% win/loss payout; "= -50" means level ball giving -50% water.
-- "1 -50" means giving 1 goal with -50% water (roughly equivalent to -0.5/-1 or -0.75 depending on water; "1 +50" is ~ -0.75/-1.0).
+- "1 -50" means giving 1 goal with -50% water; "1 +50" means giving 1 goal with +50% water.
 - Goal line "3 -20" means 3 goals with -20% water.
-- Compare both Body (Handicap) AND Goal Line (G) + payout/water differences between Local and Online.
-- Match team names even if one side is in Burmese (e.g. "အာဆင်နယ်") and the other is in English (e.g. "Arsenal").
+- Compare both Body (upper team + handicap/water) AND Goal Line (G ↑ / G ↓) differences between Local and Online.
+- Match team names even if spelling differs slightly between Local and Online (e.g. "ဗလန်စီယာ" vs "ဘလန်ချီယာ", "အာဆင်နယ်" vs "Arsenal").
 
 Your task:
 1. Match each Local match with its corresponding Online match (if not found in Online, set status to "UNMATCHED_ONLINE" and hasDiscrepancy: false or note clearly).

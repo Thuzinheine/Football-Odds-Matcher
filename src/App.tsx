@@ -57,12 +57,13 @@ interface ScannedMatch {
   overOdds?: string;
   underOdds?: string;
   /**
-   * Which side carries the "↑" (the ပေါ်အသင်း, i.e. the team whose price the
-   * sheet prints). `true` = the away/right team, `false` = the home/left team.
-   * Only meaningful once `arrowPicked` is true — the marker is never inferred.
+   * Which side carries the "↑" (the ပေါ်အသင်း, i.e. the upper/favorite team).
+   * `awayHasArrow: true` = Away (right), `awayHasArrow: false` = Home (left)
+   * when `arrowPicked` is true.
    */
+  homeHasArrow?: boolean;
   awayHasArrow?: boolean;
-  /** True once the user has clicked an arrow, so `awayHasArrow` carries a choice. */
+  /** True when either side carries the ↑ marker (scanned or user-picked). */
   arrowPicked?: boolean;
   /** The sheet's right-hand progress column (G ↓). */
   goalDown?: string;
@@ -133,13 +134,9 @@ function normalizeRows(rows: any): ScannedMatch[] {
     handicap: r?.handicap || "",
     homeOdds: r?.homeOdds || "",
     awayOdds: r?.awayOdds || "",
+    homeHasArrow: isSet(r?.homeHasArrow),
     awayHasArrow: isSet(r?.awayHasArrow),
-    /**
-     * `arrowPicked` gates the marker so a freshly scanned row shows no ↑ at
-     * all. A row that already carries a side (e.g. a saved base line) has
-     * effectively been picked, so it keeps its marker.
-     */
-    arrowPicked: isSet(r?.arrowPicked) || isSet(r?.awayHasArrow),
+    arrowPicked: isSet(r?.arrowPicked) || isSet(r?.homeHasArrow) || isSet(r?.awayHasArrow),
     goalLine: r?.goalLine || "",
     goalDown: r?.goalDown || "",
     overOdds: r?.overOdds || "",
@@ -643,7 +640,7 @@ export default function App() {
     if (!response.ok) throw new Error(data.error || `Failed to scan ${type} sheet`);
     if (data.scanDebug) {
       console.info(`[scan ${type}] rows=${data.scanDebug.rows} G↑=${data.scanDebug.goalUpFilled} G↓=${data.scanDebug.goalDownFilled}`);
-      if (data.scanDebug.rows > 0 && data.scanDebug.goalDownFilled === 0) {
+      if (type === "local" && data.scanDebug.rows > 0 && data.scanDebug.goalDownFilled === 0) {
         console.warn(`[scan ${type}] the model returned no G ↓ values at all — check the sheet or retry the scan.`);
       }
     }
@@ -813,15 +810,19 @@ export default function App() {
   };
 
   /**
-   * Marks which team carries the "↑". Both fields are written in ONE state
-   * update: two separate calls would each copy the same pre-click list, so the
-   * second would silently overwrite the first.
+   * Toggles which team carries the "↑". Clicking the already-active side turns
+   * the arrow off so the user has full manual control over Home / Away / None.
    */
   const handlePickArrow = (index: number, onAway: boolean) => {
     const apply = (list: ScannedMatch[]) =>
-      list.map((row, i) =>
-        i === index ? { ...row, awayHasArrow: onAway, arrowPicked: true } : row
-      );
+      list.map((row, i) => {
+        if (i !== index) return row;
+        const alreadyActive = isSet(row.arrowPicked) && Boolean(row.awayHasArrow) === onAway;
+        if (alreadyActive) {
+          return { ...row, homeHasArrow: false, awayHasArrow: false, arrowPicked: false };
+        }
+        return { ...row, homeHasArrow: !onAway, awayHasArrow: onAway, arrowPicked: true };
+      });
     if (scanSubTab === "local") {
       const updated = apply(localScanned);
       setLocalScanned(updated);
@@ -1835,7 +1836,7 @@ export default function App() {
                                             onClick={() => handlePickArrow(globalIndex, false)}
                                             title="နှိပ်ရင် ↑ ဤအသင်း (ပေါ်အသင်း) ဘက်သို့ ရောက်မည်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              isSet(m.arrowPicked) && !m.awayHasArrow
+                                              isSet(m.homeHasArrow)
                                                 ? "bg-sky-500/25 border-sky-400 text-sky-300"
                                                 : "border-dashed border-slate-600 text-slate-600 hover:text-slate-400"
                                             }`}
@@ -1854,7 +1855,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {isSet(m.arrowPicked) && !m.awayHasArrow && (
+                                          {isSet(m.homeHasArrow) && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
@@ -1876,7 +1877,7 @@ export default function App() {
                                             onClick={() => handlePickArrow(globalIndex, true)}
                                             title="နှိပ်ရင် ↑ ဤအသင်း (ပေါ်အသင်း) ဘက်သို့ ရောက်မည်"
                                             className={`shrink-0 w-6 h-6 rounded text-xs font-bold border ${
-                                              isSet(m.arrowPicked) && m.awayHasArrow
+                                              isSet(m.awayHasArrow)
                                                 ? "bg-sky-500/25 border-sky-400 text-sky-300"
                                                 : "border-dashed border-slate-600 text-slate-600 hover:text-slate-400"
                                             }`}
@@ -1895,7 +1896,7 @@ export default function App() {
                                         </div>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 min-w-0">
-                                          {isSet(m.arrowPicked) && m.awayHasArrow && (
+                                          {isSet(m.awayHasArrow) && (
                                             <span
                                               className="text-sky-400 font-bold leading-none shrink-0"
                                               title="ကြေးရှိသော အပေါ်အသင်း"
