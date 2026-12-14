@@ -8,10 +8,10 @@
   },
   "scripts": {
     "dev": "node ./node_modules/tsx/dist/cli.mjs dev-server.ts",
-    "build": "node ./node_modules/vite/bin/vite.js build && node ./node_modules/esbuild/bin/esbuild server.ts --format=esm --platform=node --packages=external --outfile=server.js --log-level=warning && node ./node_modules/esbuild/bin/esbuild index.server.ts --format=esm --platform=node --packages=external --outfile=index.server.js --log-level=warning",
-    "build:web": "node ./node_modules/vite/bin/vite.js build && node ./node_modules/esbuild/bin/esbuild server.ts --format=esm --platform=node --packages=external --outfile=server.js --log-level=warning",
+    "build": "node ./node_modules/vite/bin/vite.js build && node ./scripts/build-server.mjs",
+    "build:web": "node ./node_modules/vite/bin/vite.js build && node ./scripts/build-server.mjs",
     "start": "node index.server.js",
-    "clean": "node -e \"const fs=require('fs'); ['dist','server.js'].forEach(p=>fs.rmSync(p,{recursive:true,force:true}))\"",
+    "clean": "node -e \"const fs=require('fs'); ['dist','server.js','index.server.js'].forEach(p=>fs.rmSync(p,{recursive:true,force:true}))\"",
     "lint": "node ./node_modules/typescript/bin/tsc --noEmit",
     "preview": "node ./node_modules/vite/bin/vite.js preview"
   },
