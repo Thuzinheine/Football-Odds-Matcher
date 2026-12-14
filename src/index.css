@@ -8,16 +8,16 @@
  *              Z06-Walone Regular.ttf   → 400
  *              Z06-Walone Bold.ttf      → 700
  *
- * ENGLISH  → Quicksand (Google Fonts), rounded to match the soft,
- *            circular shapes of the Myanmar face. It ships a genuine
- *            400 and 700, so no weight is ever synthesised.
+ * ENGLISH  → Inter (Google Fonts) with a generic sans-serif tail.
+ *            It ships a genuine 400 and 700, so no weight is ever
+ *            synthesised.
  *
  * HOW THE SPLIT WORKS
- * Quicksand carries only Latin. Placed FIRST in the stack, it draws all
+ * Inter carries only Latin. Placed FIRST in the stack, it draws all
  * English/digits, and the browser automatically falls through to
- * Z06-Walone for every Myanmar codepoint (U+1000–U+109F) that Quicksand
+ * Z06-Walone for every Myanmar codepoint (U+1000–U+109F) that Inter
  * does not contain. So one font stack gives:
- *     English → Quicksand      Myanmar → Z06-Walone
+ *     English → Inter      Myanmar → Z06-Walone
  * with the correct Regular/Bold file chosen on each side.
  * ------------------------------------------------------------------ */
 
@@ -46,9 +46,9 @@
 }
 
 @theme {
-  /* Latin first (Quicksand), Myanmar second (Z06-Walone). */
-  --font-sans: "Quicksand", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Latin first (Inter), Myanmar second (Z06-Walone), then sans-serif. */
+  --font-sans: "Inter", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, sans-serif;
 }
 
 html,
@@ -68,10 +68,12 @@ body {
 /* ------------------------------------------------------------------ *
  * Weight mapping
  *
- * Both families only ship 300 / 400 / 700 (Quicksand: 400 / 700).
- * Snap Tailwind's in-between weights onto those real cuts so the
- * browser never draws a fake bold from a neighbouring file — that is
- * what smears Myanmar glyphs.
+ * The Myanmar family only ships 300 / 400 / 700. Snap Tailwind's
+ * in-between weights onto those real cuts so the browser never draws a
+ * fake bold from a neighbouring file — that is what smears Myanmar
+ * glyphs. Inter itself is variable (100–900), so English looks right at
+ * every one of these weights; only the Myanmar side is constrained to
+ * the three files we actually have.
  *
  * These rules are deliberately unlayered: Tailwind's utilities live in
  * a layer, and unlayered CSS always wins over any layer.
