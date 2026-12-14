@@ -3,7 +3,15 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI, Type } from "@google/genai";
+
+const Type = {
+  STRING: "STRING",
+  NUMBER: "NUMBER",
+  INTEGER: "INTEGER",
+  BOOLEAN: "BOOLEAN",
+  ARRAY: "ARRAY",
+  OBJECT: "OBJECT",
+};
 // Nothing in this file may import `vite`. The dev middleware lives in
 // dev-server.ts for that reason — see the note above createApp().
 
@@ -250,7 +258,7 @@ function toTimeoutError(model: string) {
 }
 
 async function callGeminiModel(
-  ai: GoogleGenAI,
+  ai: any,
   params: any,
   model: string,
   thinkingLevel: string,
@@ -276,7 +284,7 @@ async function callGeminiModel(
 }
 
 async function callGeminiWithRetry(
-  ai: GoogleGenAI,
+  ai: any,
   params: any,
   options: {
     models?: string[];
@@ -603,7 +611,7 @@ export async function createApp(options: { devMiddleware?: boolean } = {}) {
       }
 
       const probe = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=1`,
         { headers: { "x-goog-api-key": key } }
       );
       const data: any = await probe.json().catch(() => ({}));
@@ -625,8 +633,12 @@ export async function createApp(options: { devMiddleware?: boolean } = {}) {
       });
     } catch (err: any) {
       console.error("Connection test error:", err);
-      const apiError = toApiError(err);
-      return res.status(apiError.status).json({ error: apiError.message });
+      try {
+        const apiError = toApiError(err);
+        return res.status(apiError.status).json({ error: apiError.message });
+      } catch (innerErr: any) {
+        return res.status(500).json({ error: innerErr?.message || err?.message || "Internal server error during connection test." });
+      }
     }
   });
 
@@ -854,6 +866,7 @@ CRITICAL ACCURACY RULES:
           });
         }
 
+        const { GoogleGenAI } = await import("@google/genai");
         const ai = new GoogleGenAI({ apiKey: geminiKey });
         const contents: any[] = [{ text: prompt }];
 
@@ -1128,6 +1141,7 @@ Return ONLY valid JSON matching this structure:
           });
         }
 
+        const { GoogleGenAI } = await import("@google/genai");
         const ai = new GoogleGenAI({ apiKey: geminiKey });
         const response = await callGeminiWithRetry(
           ai,
