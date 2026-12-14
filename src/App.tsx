@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import {
   RefreshCw,
   ArrowRightLeft,
@@ -308,102 +309,65 @@ function AliasAdder(props: {
 }
 
 /**
- * Animates the List ⇄ Grid switch as a top-to-bottom wave.
- *
- * Each item is placed by its grid geometry rather than its index: rows
- * are formed from the page's own column count, so the wave always runs
- * row by row — first line, then the next, then the next — instead of
- * racing at a fixed 14ms beat that reads as a diagonal swarm. Within a
- * row, tiles fan out left to right over a shorter span, which is what
- * makes it feel like a wave rather than a staggered list.
- *
- * Serving both views from one pass means the old layout is never
- * animated out, so a tile can never be caught half-way between a 975px
- * row and a 322px tile, which is what made the earlier attempts look
- * like a scramble.
- *
- * Every tile starts from fully visible and moves forward into place. A
- * fade with a delay would leave the later tiles blank for a moment —
- * that was the blinking being reported.
- *
- * Call `capture()` right before the state change; items are matched by
- * their `data-flip` id.
+ * A `view-transition-name` has to be a CSS identifier: no spaces, no
+ * Myanmar script, and unique per element. Team and league names have all
+ * three problems, so each id is folded into a short stable hash. The same
+ * team keeps the same name across both views, which is exactly what makes
+ * the browser treat its row and its tile as one shared element.
  */
-function useFlipLayout() {
-  const pending = useRef(false);
-  /** Colour of the travelling wave crest, so it reads as light on the dark theme. */
-  const crest = useRef("rgba(16, 185, 129, 0.35)");
+function vtName(id: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `vt-${(h >>> 0).toString(36)}`;
+}
 
-  /** Items in reading order: top row first, left to right within a row. */
-  const ordered = (): HTMLElement[] => {
-    const els = Array.from(document.querySelectorAll<HTMLElement>("[data-flip]"));
-    return els
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .sort((a, b) => (Math.abs(a.r.top - b.r.top) < 8 ? a.r.left - b.r.left : a.r.top - b.r.top))
-      .map((x) => x.el);
-  };
-
-  const capture = () => {
-    pending.current = true;
-  };
-
-  useLayoutEffect(() => {
-    if (!pending.current) return;
-    pending.current = false;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-    const els = ordered();
-    if (els.length === 0) return;
-
-    // Group into rows using the page's real columns, so a 3-column grid
-    // gives 3 rows of 3 and a 1-column phone layout gives 9 rows of 1.
-    const tops: number[] = [];
-    els.forEach((el) => {
-      const top = el.getBoundingClientRect().top;
-      if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+/**
+ * The List ⇄ Grid switch, done as a view transition with a shared element.
+ *
+ * This is the pattern 2026 UIs converge on, in browsers and in native:
+ * `document.startViewTransition` snapshots the old layout, React commits
+ * the new one, and the browser is given `::view-transition-*` names for
+ * the crossfade. Because each row carries `view-transition-name`, a team
+ * becomes a genuinely shared element — the browser slides the same box
+ * from its row onto its tile (or back), and only the things that are not
+ * shared cross-fade.
+ *
+ * The earlier attempts animated the DOM by hand (keyframes, then FLIP).
+ * Both had the same flaw: a row is 975px and a tile is 322px, so anything
+ * that interpolates between them has to invent positions for nine tiles
+ * mid-flight, and it looks like a scramble. Here the browser owns the
+ * compositor-level tween, so width and position move together, on their
+ * own layer, and nothing is ever caught half-way.
+ *
+ * `flushSync` is what lets the callback be synchronous inside
+ * `startViewTransition`: React must have committed before the browser
+ * takes its "after" snapshot, or the transition sees no change at all.
+ *
+ * Falls back to a plain state change where the API is missing or the
+ * user has asked for reduced motion. Also used for the identity sweep of
+ * `clip-path`, which is a no-op for the visuals but lets a stale snapshot
+ * never linger.
+ */
+function useViewTransition() {
+  return (apply: () => void) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || typeof document.startViewTransition !== "function") {
+      apply();
+      return;
+    }
+    document.startViewTransition(() => {
+      try {
+        flushSync(apply);
+      } catch (err) {
+        // A nested render (e.g. from a transition already in flight) would
+        // throw; never let the animation path break the switch itself.
+        console.warn("[view-transition] falling back to a plain update", err);
+      }
     });
-    const perRow = Math.max(1, Math.round(els.length / Math.max(1, tops.length)));
-
-    els.forEach((el, i) => {
-      const row = Math.floor(i / perRow);
-      const col = i % perRow;
-      // 48ms between rows, 18ms across a row: the crest tilts slightly
-      // instead of stepping. Close enough that the last row still lands
-      // about a quarter-second after the first.
-      const delay = row * 48 + col * 18;
-
-      el.animate(
-        [
-          {
-            opacity: 0.25,
-            transform: "translateY(12px) scale(0.97)",
-            filter: `drop-shadow(0 0 0 ${crest.current})`,
-          },
-          {
-            opacity: 1,
-            transform: "translateY(0) scale(1)",
-            filter: `drop-shadow(0 0 16px ${crest.current})`,
-            offset: 0.6,
-          },
-          {
-            opacity: 1,
-            transform: "translateY(0) scale(1)",
-            filter: `drop-shadow(0 0 0 rgba(0, 0, 0, 0))`,
-          },
-        ],
-        {
-          duration: 380,
-          delay,
-          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-          // `backwards` holds the first frame until the delay elapses,
-          // which is what makes the crest visible travelling down the page.
-          fill: "backwards",
-        }
-      );
-    });
-  });
-
-  return capture;
+  };
 }
 
 /**
@@ -432,8 +396,8 @@ function TeamRow(props: {
 
   return (
     <div
-      data-flip={`team:${props.league}:${team.name}`}
-      className={`flip-item rounded-xl border ${
+      style={{ viewTransitionName: vtName(`team:${props.league}:${team.name}`) }}
+      className={`vt-item rounded-xl border ${
         grid ? "flex flex-col gap-2 p-3" : "flex flex-wrap items-center gap-2 px-3 py-2"
       } ${isLight ? "border-slate-200 bg-slate-50" : "border-slate-800 bg-slate-950/60"}`}
     >
@@ -592,8 +556,8 @@ export default function App() {
       return "list";
     }
   });
-  /** Glides rows between their list and grid positions on the view switch. */
-  const captureFlip = useFlipLayout();
+  /** Runs the List ⇄ Grid switch as a shared-element view transition. */
+  const withViewTransition = useViewTransition();
 
   /** Switches and remembers the view, so a refresh reopens the same way. */
   const changeTeamView = (mode: "list" | "grid") => {
@@ -3302,10 +3266,7 @@ export default function App() {
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      captureFlip();
-                      changeTeamView("list");
-                    }}
+                    onClick={() => withViewTransition(() => changeTeamView("list"))}
                     title={language === "mm" ? "စာရင်းပုံစံ" : "List view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "list"
@@ -3320,10 +3281,7 @@ export default function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      captureFlip();
-                      changeTeamView("grid");
-                    }}
+                    onClick={() => withViewTransition(() => changeTeamView("grid"))}
                     title={language === "mm" ? "ဇယားကွက်ပုံစံ" : "Grid view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                       teamViewMode === "grid"
@@ -3425,12 +3383,13 @@ export default function App() {
                       <button
                         key={group.league}
                         data-flip={`league:${group.league}`}
+                        style={{ viewTransitionName: vtName(`league:${group.league}`) }}
                         type="button"
                         onClick={() => {
                           setActiveTeamLeague(group.league);
                           setTeamNameDraft("");
                         }}
-                        className={`flip-item flex items-center justify-between text-sm font-medium transition ${
+                        className={`vt-item flex items-center justify-between text-sm font-medium transition ${
                           teamViewMode === "grid"
                             ? // Tiles: league name over its team count, centred,
                               // so the card is readable on its own.

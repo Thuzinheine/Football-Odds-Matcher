@@ -153,27 +153,67 @@ strong {
   transition-duration: 220ms;
 }
 
-/* Switching views should read as one movement, not a jump.
+/* ------------------------------------------------------------------ *
+ * View Transitions — the List ⇄ Grid switch
  *
- * The first attempt gave every row and tile a CSS keyframe that faded it
- * in on insert. That backfired: React reuses the elements across the
- * switch, so the animation only restarted when the `key` changed — and
- * with the key changed it restarted on every single render, leaving
- * tiles stacked at opacity 0 and blinking rather than animating.
+ * `document.startViewTransition` gives the browser a snapshot of the old
+ * layout and another of the new one, and it tweens between them on the
+ * compositor. Rows and tiles carry a matching `view-transition-name`, so
+ * each team becomes a shared element: the same box slides from its row
+ * onto its tile and back, rather than two boxes being faded through each
+ * other.
  *
- * A FLIP is the right tool here: measure where each item sits, let React
- * commit the new layout, then translate it back from its old rect and
- * release. The items are never hidden or re-created, so nothing can
- * flash, and the movement is continuous even though the DOM jumped.
- */
-.flip-item {
-  will-change: transform;
+ * Only things without a name of their own (the toolbar, the card frame)
+ * are left to the default crossfade, which is what keeps the whole page
+ * from blinking.
+ * ------------------------------------------------------------------ */
+
+/* The container holds still: no zoom, no slide, no crossfade. Only the
+   named elements move, so the page never appears to jump. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* A team card travelling between its list row and its grid tile. The
+   curve is a soft ease-out; 320ms reads as deliberate without lagging. */
+::view-transition-group(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The moving snapshot must not fade at either end. Without this the
+   browser crossfades the old and new boxes on top of each other and the
+   card looks like it doubles for a moment. */
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(*):only-child {
+  animation: none;
+}
+::view-transition-new(*):only-child {
+  animation: none;
+}
+
+.vt-item {
+  /* The name is applied inline per element; nothing else needed here.
+     Kept as a hook so the list and grid share one class. */
 }
 
 /* Respect the OS "reduce motion" setting: keep the fade, drop the movement. */
 @media (prefers-reduced-motion: reduce) {
   .transition {
     transition-duration: 1ms;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
   }
 }
 
