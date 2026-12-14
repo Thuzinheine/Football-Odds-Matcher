@@ -3263,10 +3263,20 @@ export default function App() {
                 </div>
               ) : !activeTeamLeague ? (
                 <div
-                  className={`border rounded-2xl p-4 space-y-2 shadow-md ${
-                    isLight ? "bg-white border-slate-200" : "bg-slate-900/60 border-slate-800"
-                  }`}
+                  className={`border rounded-2xl p-4 shadow-md ${
+                    teamViewMode === "list" ? "space-y-2" : ""
+                  } ${isLight ? "bg-white border-slate-200" : "bg-slate-900/60 border-slate-800"}`}
                 >
+                  {/* The league list on its own step follows the same List /
+                      Grid switch as the teams inside a league, so one control
+                      governs the whole page instead of half of it. */}
+                  <div
+                    className={
+                      teamViewMode === "grid"
+                        ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2"
+                        : "space-y-2"
+                    }
+                  >
                   {leagueTeams.length === 0 ? (
                     <p className={`text-sm py-8 text-center ${isLight ? "text-slate-500" : "text-slate-400"}`}>
                       {language === "mm"
@@ -3288,17 +3298,23 @@ export default function App() {
                           setActiveTeamLeague(group.league);
                           setTeamNameDraft("");
                         }}
-                        className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium transition ${
+                        className={`flex items-center justify-between text-sm font-medium transition ${
+                          teamViewMode === "grid"
+                            ? // Tiles: league name over its team count, centred,
+                              // so the card is readable on its own.
+                              "flex-col items-center justify-center gap-1.5 px-3 py-4 rounded-xl border text-center h-full"
+                            : "w-full px-4 py-3 rounded-xl"
+                        } ${
                           isLight
-                            ? "hover:bg-slate-100 text-slate-800"
-                            : "hover:bg-slate-800/80 text-slate-100"
+                            ? `hover:bg-slate-100 text-slate-800 ${teamViewMode === "grid" ? "border-slate-200" : ""}`
+                            : `hover:bg-slate-800/80 text-slate-100 ${teamViewMode === "grid" ? "border-slate-800" : ""}`
                         }`}
                       >
-                        <span className="flex items-center gap-3">
-                          <Trophy className={`w-4 h-4 ${warnText}`} />
-                          {group.league}
+                        <span className={`flex items-center gap-3 ${teamViewMode === "grid" ? "flex-col gap-1.5" : "min-w-0"}`}>
+                          <Trophy className={`w-4 h-4 shrink-0 ${warnText}`} />
+                          <span className={teamViewMode === "grid" ? "break-words" : "truncate"}>{group.league}</span>
                         </span>
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-2 shrink-0">
                           {/* while searching, the badge shows how many of this
                               league's teams matched, not its full roster */}
                           <span
@@ -3312,11 +3328,12 @@ export default function App() {
                                 }`
                               : group.teams.length}
                           </span>
-                          <ChevronRight className="w-4 h-4 opacity-50" />
+                          {teamViewMode === "list" && <ChevronRight className="w-4 h-4 opacity-50" />}
                         </span>
                       </button>
                     ))
                   )}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-4">
