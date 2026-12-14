@@ -1,5 +1,81 @@
 @import "tailwindcss";
 
+/* ------------------------------------------------------------------ *
+ * Myanmar typefaces — ONE family, three real weights.
+ *
+ *   fonts/Z06-Walone Thin.ttf      → 300 (light / secondary)
+ *   fonts/Z06-Walone Regular.ttf   → 400 (body)
+ *   fonts/Z06-Walone Bold.ttf      → 700 (headings, table emphasis)
+ *
+ * All three declare the same family name ("Z06-Walone") so a normal
+ * `font-weight` picks the matching file. Nothing is synthesised by the
+ * browser, which matters for Myanmar: a faked bold smears the glyphs.
+ *
+ * font-display: swap keeps the odds table readable while a file loads.
+ * ------------------------------------------------------------------ */
+
+@font-face {
+  font-family: "Z06-Walone";
+  src: url("../fonts/Z06-Walone Thin.ttf") format("truetype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Z06-Walone";
+  src: url("../fonts/Z06-Walone Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Z06-Walone";
+  src: url("../fonts/Z06-Walone Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@theme {
+  /* Myanmar first, then system Myanmar + Latin fallbacks so text stays
+     readable while the TTF is still downloading. */
+  --font-sans: "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar", ui-sans-serif,
+    system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* The family only ships 300 / 400 / 700. Map Tailwind's in-between weights
+   onto those three, otherwise `font-medium` (500) and `font-semibold` (600)
+   would be drawn by the browser as a fake bold of a neighbouring cut — which
+   smears Myanmar glyphs.
+   These rules are deliberately unlayered: Tailwind's utilities live in a
+   layer, and unlayered CSS always wins the cascade over any layer. */
+.font-bold,
+.font-extrabold,
+.font-black,
+.font-semibold,
+b,
+strong {
+  font-weight: 700 !important;
+}
+
+.font-medium {
+  font-weight: 400 !important;
+}
+
+.font-light,
+.font-thin {
+  font-weight: 300 !important;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -14,4 +90,3 @@
 .animate-fadeIn {
   animation: fadeIn 0.25s ease-out;
 }
-
