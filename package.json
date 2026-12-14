@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node ./node_modules/tsx/dist/cli.mjs index.server.ts",
+    "dev": "node ./node_modules/tsx/dist/cli.mjs dev-server.ts",
     "build": "node ./node_modules/vite/bin/vite.js build && node ./node_modules/esbuild/bin/esbuild index.server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
     "build:web": "node ./node_modules/vite/bin/vite.js build",
     "start": "node server.js",

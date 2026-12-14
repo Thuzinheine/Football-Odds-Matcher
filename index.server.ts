@@ -1,9 +1,8 @@
 /**
- * Local entry point — what `npm run dev` and the esbuild bundle run.
+ * Local production entry point — what the esbuild bundle runs.
  *
- * Kept separate from `server.ts` because that module must stay
- * side-effect-free: the Vercel function imports it, and a listener at
- * module scope would try to bind a port inside the sandbox and crash.
+ * Free of Vite by construction: it imports `server.ts`, which imports
+ * neither Vite nor this file.
  */
 import { startServer } from "./server.ts";
 

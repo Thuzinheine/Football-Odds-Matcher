@@ -4,10 +4,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
-// `vite` is imported lazily inside createApp(), and only in development:
-// it is a devDependency, so a production install on a serverless host
-// does not ship it, and a static import here would fail at module load
-// with ERR_MODULE_NOT_FOUND before any route could answer.
+// Nothing in this file may import `vite`. The dev middleware lives in
+// dev-server.ts for that reason — see the note above createApp().
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -536,7 +534,7 @@ const compareResponseSchema = {
  * owns the socket and must never call `listen()` itself. No route,
  * prompt or parser changes — only where the app is handed off.
  */
-export async function createApp() {
+export async function createApp(options: { devMiddleware?: boolean } = {}) {
   const app = express();
   const port = process.env.PORT || 3000;
 
@@ -1161,39 +1159,46 @@ Return ONLY valid JSON matching this structure:
     }
   });
 
-  if (process.env.NODE_ENV !== "production") {
-    // Loaded here rather than at the top of the file: Vite is a
-    // devDependency, so a production install has no `vite` to import, and
-    // a serverless function would crash before serving a single route.
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({ server: { middlewareMode: true } });
-    app.use(vite.middlewares);
-  } else {
+  // Vite is never imported here, not even lazily.
+  //
+  // A bundler follows an `await import("vite")` and pulls the whole of
+  // Vite into its output, native Rust binaries and all. On a build host
+  // with no matching binary the bundle fails before a single route
+  // exists — that is where "Cannot find native binding" and "Could not
+  // resolve @vitejs/devtools/config" came from, and why every Vercel
+  // deployment after the first was blocked.
+  //
+  // So the dev middleware is injected by the caller: `index.server.ts`
+  // adds it and owns the listener, `api/index.ts` does neither.
+  if (!options.devMiddleware) {
     app.use(express.static(path.resolve(__dirname, "dist")));
     app.get("*", (_req, res) => {
       res.sendFile(path.resolve(__dirname, "dist", "index.html"));
     });
-  }
 
-  // A serverless platform owns the socket, so the listener is skipped
-  // whenever the app is being built for a handler rather than for a host.
-  // `VERCEL` is set on every build and function there.
-  if (!process.env.VERCEL) {
-    app.listen(Number(port), "0.0.0.0", () => {
-      console.log(`Server running at http://localhost:${port}`);
-    });
+    // A serverless host owns the socket, so never listen there.
+    if (!process.env.VERCEL) {
+      app.listen(Number(port), "0.0.0.0", () => {
+        console.log(`Server running at http://localhost:${port}`);
+      });
+    }
   }
 
   return app;
 }
 
 /**
- * Local entry point, imported by `index.server.ts`.
+ * Local development entry point, imported by `index.server.ts`.
  *
- * Nothing here runs at module scope. That matters more than it looks:
- * `api/index.ts` imports this same module on Vercel, and a top-level
- * `listen()` would fight the platform's socket and crash the function
- * before a single route was served.
+ * This is the only place that loads Vite, and it is reached only by
+ * `npm run dev` — never by the serverless handler, which imports the
+ * module above for the routes alone.
+ */
+/**
+ * Local production entry point: serve the built `dist/` without Vite.
+ *
+ * Deliberately free of `vite`, so `npm run build && npm start` works with
+ * only the runtime dependencies installed.
  */
 export async function startServer() {
   await createApp();
