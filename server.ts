@@ -3,7 +3,15 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { GoogleGenAI, Type } from "@google/genai";
+
+const Type = {
+  STRING: "STRING",
+  NUMBER: "NUMBER",
+  INTEGER: "INTEGER",
+  BOOLEAN: "BOOLEAN",
+  ARRAY: "ARRAY",
+  OBJECT: "OBJECT",
+};
 // Nothing in this file may import `vite`. The dev middleware lives in
 // dev-server.ts for that reason — see the note above createApp().
 
@@ -250,7 +258,7 @@ function toTimeoutError(model: string) {
 }
 
 async function callGeminiModel(
-  ai: GoogleGenAI,
+  ai: any,
   params: any,
   model: string,
   thinkingLevel: string,
@@ -276,7 +284,7 @@ async function callGeminiModel(
 }
 
 async function callGeminiWithRetry(
-  ai: GoogleGenAI,
+  ai: any,
   params: any,
   options: {
     models?: string[];
@@ -858,6 +866,7 @@ CRITICAL ACCURACY RULES:
           });
         }
 
+        const { GoogleGenAI } = await import("@google/genai");
         const ai = new GoogleGenAI({ apiKey: geminiKey });
         const contents: any[] = [{ text: prompt }];
 
@@ -1132,6 +1141,7 @@ Return ONLY valid JSON matching this structure:
           });
         }
 
+        const { GoogleGenAI } = await import("@google/genai");
         const ai = new GoogleGenAI({ apiKey: geminiKey });
         const response = await callGeminiWithRetry(
           ai,
