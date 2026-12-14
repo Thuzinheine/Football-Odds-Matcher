@@ -312,15 +312,20 @@ function AliasAdder(props: {
  * Why not a CSS keyframe with a `key` per view? Because React re-creates
  * the elements on every key change, so the fade-in restarted on each
  * render and the tiles spent their time at opacity 0 — a flicker, not an
- * animation. Here the elements are never re-created or hidden: we only
- * read their rects before and after the commit and translate the
- * difference away, so the motion is continuous and cannot flash.
+ * animation.
+ *
+ * Why a cross-fade as well as the movement? A list row is 975px wide and
+ * a grid tile is 322px, so translating the two would slide nine tiles
+ * across each other mid-flight — technically a tween, awful to watch.
+ * When the shape changes that much, fading the old one out and the new
+ * one in while it settles reads as one clean switch; a pure glide is
+ * reserved for items that keep their size (a league list, a search
+ * narrowing the roster).
  *
  * Call `capture()` right before the state change. Items are matched by
- * their `data-flip` id, so a team that stays on the page glides to its
- * new slot instead of popping.
+ * their `data-flip` id.
  */
-function useFlipLayout(enabled: boolean) {
+function useFlipLayout() {
   const rects = useRef(new Map<string, DOMRect>());
 
   const capture = () => {
@@ -334,29 +339,46 @@ function useFlipLayout(enabled: boolean) {
 
   useLayoutEffect(() => {
     const before = rects.current;
-    if (!enabled || before.size === 0) return;
+    if (before.size === 0) return;
     rects.current = new Map();
 
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
     document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
       const id = el.dataset.flip;
       const first = id ? before.get(id) : undefined;
       if (!first) return;
       const last = el.getBoundingClientRect();
+      if (last.width === 0) return;
+
       const dx = first.left - last.left;
       const dy = first.top - last.top;
-      const sx = last.width > 0 ? first.width / last.width : 1;
-      // Movement too small to notice is skipped, so a rename or a search
-      // that barely shifts things does not smear the text.
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < 0.01) return;
+      // How much the item's shape changed. 0 = identical, 1 = unrelated.
+      const shape = Math.min(1, Math.abs(first.width - last.width) / Math.max(last.width, 1));
 
-      if (reduce) return;
+      // A shape change this large is a re-layout, not a move: fade it in
+      // place with a slight rise instead of sliding it across the page.
+      if (shape > 0.25) {
+        // No `fill` and no delay: every tile fades together from fully
+        // visible. A staggered start would park the later tiles at opacity
+        // 0 for a moment, which is exactly the blink we are fixing.
+        el.animate(
+          [
+            { opacity: 1, transform: "translateY(0) scale(0.985)" },
+            { opacity: 1, transform: "translateY(0) scale(1)" },
+          ],
+          { duration: 200, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }
+        );
+        return;
+      }
+
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
       el.animate(
         [
-          { transform: `translate(${dx}px, ${dy}px) scaleX(${sx})`, transformOrigin: "top left" },
-          { transform: "translate(0, 0) scaleX(1)", transformOrigin: "top left" },
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: "translate(0, 0)" },
         ],
-        { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
       );
     });
   });
@@ -543,7 +565,7 @@ export default function App() {
   /** How the team list is drawn: a single column of rows, or a tile grid. */
   const [teamViewMode, setTeamViewMode] = useState<"list" | "grid">("list");
   /** Glides rows between their list and grid positions on the view switch. */
-  const captureFlip = useFlipLayout(true)
+  const captureFlip = useFlipLayout()
   /** Free-text filter across every league, so a name can be found without
    *  opening each league in turn once the list grows past a few hundred. */
   const [teamSearch, setTeamSearch] = useState("");
