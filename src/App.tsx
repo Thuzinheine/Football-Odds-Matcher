@@ -33,7 +33,8 @@ import {
   Copy,
   Check,
   ZoomIn,
-  Zap
+  Zap,
+  Users
 } from "lucide-react";
 
 interface OddsDetail {
@@ -173,8 +174,111 @@ function localTimeOnly(raw?: string): string {
   return clock || withoutLabel;
 }
 
+/**
+ * One saved team name. The sheet and the betting site spell teams slightly
+ * differently, so the user curates a canonical list once; later scans reuse it
+ * instead of guessing.
+ */
+type TeamName = {
+  /** The canonical spelling every future scan is corrected to. */
+  name: string;
+  /** Every spelling seen for this team (canonical one included). */
+  aliases: string[];
+};
+
+const TEAM_NAMES_KEY = "odds_team_names_v1";
+
+/** Trim + collapse inner whitespace so "လာဇီယို  " matches "လာဇီယို". */
+function normalizeTeamKey(raw?: string): string {
+  return (raw || "").replace(/\s+/g, " ").trim();
+}
+
+/** Case-insensitive key: Latin team names may differ only in capitalisation. */
+function teamKey(raw?: string): string {
+  return normalizeTeamKey(raw).toLocaleLowerCase();
+}
+
+/**
+ * Looks a scanned name up in the saved list. Only EXACT (whitespace/case
+ * insensitive) matches are corrected — near matches are shown untouched so the
+ * user decides, never the app.
+ */
+function resolveTeamName(raw: string, teams: TeamName[]): string {
+  const key = teamKey(raw);
+  if (!key) return raw;
+  for (const team of teams) {
+    if (teamKey(team.name) === key) return team.name;
+    if (team.aliases.some((alias) => teamKey(alias) === key)) return team.name;
+  }
+  return raw;
+}
+
+/**
+ * A tiny inline "add another spelling" box. Used inside a team row so the user
+ * can teach the app that e.g. "ရိုးမား" and "ရှီးအား" are the same team.
+ */
+function AliasAdder(props: {
+  isLight: boolean;
+  language: "mm" | "en";
+  onAdd: (alias: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const commit = () => {
+    const value = draft.trim();
+    if (value) props.onAdd(value);
+    setDraft("");
+    setOpen(false);
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`text-xs px-2 py-0.5 rounded-full border transition ${
+          props.isLight
+            ? "border-slate-300 text-slate-500 hover:bg-slate-100"
+            : "border-slate-700 text-slate-400 hover:bg-slate-800"
+        }`}
+      >
+        {props.language === "mm" ? "+ မူကွဲ" : "+ alias"}
+      </button>
+    );
+  }
+
+  return (
+    <input
+      autoFocus
+      type="text"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        }
+        if (e.key === "Escape") {
+          setDraft("");
+          setOpen(false);
+        }
+      }}
+      placeholder={props.language === "mm" ? "မူကွဲ စာလုံး" : "alias"}
+      className={`text-xs px-2 py-0.5 rounded-full border focus:outline-none focus:ring-1 focus:ring-emerald-400 ${
+        props.isLight
+          ? "bg-white border-slate-300 text-slate-900"
+          : "bg-slate-950 border-slate-600 text-slate-100"
+      }`}
+    />
+  );
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "scan" | "compare" | "history" | "settings">("dashboard");
+  const [activeTab, setActiveTab] = useState<
+    "dashboard" | "scan" | "compare" | "history" | "teamNames" | "settings"
+  >("dashboard");
   const [scanSubTab, setScanSubTab] = useState<"local" | "online">("local");
   const [isEditMode, setIsEditMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -234,6 +338,9 @@ export default function App() {
   const [result, setResult] = useState<ComparisonResult | null>(null);
   const [comparisonFilter, setComparisonFilter] = useState<"all" | "discrepancy" | "matched">("all");
   const [history, setHistory] = useState<SavedHistoryItem[]>([]);
+  /** Curated team spellings. Reused by every scan and by the comparison. */
+  const [teamNames, setTeamNames] = useState<TeamName[]>([]);
+  const [teamNameDraft, setTeamNameDraft] = useState("");
   const [localProgress, setLocalProgress] = useState(0);
   const [onlineProgress, setOnlineProgress] = useState(0);
   const [bothProgress, setBothProgress] = useState(0);
@@ -346,6 +453,25 @@ export default function App() {
     if (savedHistory) {
       try {
         setHistory(JSON.parse(savedHistory));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    const savedTeamNames = localStorage.getItem(TEAM_NAMES_KEY);
+    if (savedTeamNames) {
+      try {
+        const parsed = JSON.parse(savedTeamNames);
+        if (Array.isArray(parsed)) {
+          setTeamNames(
+            parsed
+              .filter((t: any) => t && typeof t.name === "string" && t.name.trim())
+              .map((t: any) => ({
+                name: normalizeTeamKey(t.name),
+                aliases: Array.isArray(t.aliases) ? t.aliases.map((a: any) => normalizeTeamKey(String(a))).filter(Boolean) : [],
+              }))
+          );
+        }
       } catch (e) {
         console.error(e);
       }
@@ -644,7 +770,9 @@ export default function App() {
         console.warn(`[scan ${type}] the model returned no G ↓ values at all — check the sheet or retry the scan.`);
       }
     }
-    return normalizeRows(data.scannedMatches);
+    // Every scan runs through the saved team names, so a spelling the user has
+    // already corrected is never re-introduced by the model.
+    return applySavedTeamNames(normalizeRows(data.scannedMatches));
   };
 
   const handleScanLocal = async () => {
@@ -832,6 +960,117 @@ export default function App() {
       setOnlineScanned(updated);
       safeSetLocalStorage("odds_online_scanned", JSON.stringify(updated));
     }
+  };
+
+  /* ---------------------------------------------------------------- *
+   * Team name master list
+   * ---------------------------------------------------------------- */
+
+  /**
+   * Applies a change on top of the CURRENT list. The inputs on the Team Name
+   * page are uncontrolled (they commit on blur), so a handler must not replay a
+   * `teamNames` array captured during some earlier render — that would drop
+   * every edit made since.
+   */
+  const updateTeamNames = (change: (current: TeamName[]) => TeamName[]) => {
+    setTeamNames((current) => {
+      const next = change(current);
+      safeSetLocalStorage(TEAM_NAMES_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  /**
+   * Rewrites scanned team names to their saved spelling. Names that are not in
+   * the list are left exactly as scanned — the user fixes them later and saves
+   * them from the Team Name page.
+   */
+  const applySavedTeamNames = (list: ScannedMatch[]): ScannedMatch[] => {
+    if (!teamNames.length) return list;
+    return list.map((row) => {
+      const homeTeam = resolveTeamName(row.homeTeam, teamNames);
+      const awayTeam = resolveTeamName(row.awayTeam, teamNames);
+      if (homeTeam === row.homeTeam && awayTeam === row.awayTeam) return row;
+      return { ...row, homeTeam, awayTeam };
+    });
+  };
+
+  const handleAddTeamName = () => {
+    const name = normalizeTeamKey(teamNameDraft);
+    if (!name) return;
+    updateTeamNames((current) =>
+      current.some((t) => teamKey(t.name) === teamKey(name)) ? current : [...current, { name, aliases: [] }]
+    );
+    setTeamNameDraft("");
+  };
+
+  const handleRenameTeamName = (index: number, name: string) => {
+    const clean = normalizeTeamKey(name);
+    // An empty box never deletes the team — only the Delete button does that.
+    if (!clean) return;
+    updateTeamNames((current) =>
+      current.map((t, i) => (i === index && clean !== t.name ? { ...t, name: clean } : t))
+    );
+  };
+
+  /** Adds an extra spelling that should always be corrected to this team. */
+  const handleAddAlias = (index: number, alias: string) => {
+    const clean = normalizeTeamKey(alias);
+    if (!clean) return;
+    updateTeamNames((current) =>
+      current.map((t, i) => {
+        if (i !== index) return t;
+        if (t.aliases.some((a) => teamKey(a) === teamKey(clean))) return t;
+        return { ...t, aliases: [...t.aliases, clean] };
+      })
+    );
+  };
+
+  const handleRemoveAlias = (index: number, alias: string) => {
+    updateTeamNames((current) =>
+      current.map((t, i) => (i === index ? { ...t, aliases: t.aliases.filter((a) => a !== alias) } : t))
+    );
+  };
+
+  const handleDeleteTeamName = (index: number) => {
+    updateTeamNames((current) => current.filter((_, i) => i !== index));
+  };
+
+  /** One-shot: pull every distinct name currently in both tables into the list. */
+  const handleImportTeamNamesFromScans = () => {
+    const names: string[] = [];
+    [...localScanned, ...onlineScanned].forEach((row) => {
+      [row.homeTeam, row.awayTeam].forEach((raw) => {
+        const name = normalizeTeamKey(raw);
+        if (name && !names.some((n) => teamKey(n) === teamKey(name))) names.push(name);
+      });
+    });
+    if (!names.length) {
+      setToastMsg(language === "mm" ? "Scan ထဲတွင် အသင်းနာမည် မရှိပါ" : "No team names in the scans");
+      setTimeout(() => setToastMsg(null), 2400);
+      return;
+    }
+    let addedCount = 0;
+    updateTeamNames((current) => {
+      const next = [...current];
+      names.forEach((name) => {
+        const key = teamKey(name);
+        if (next.some((t) => teamKey(t.name) === key || t.aliases.some((a) => teamKey(a) === key))) return;
+        next.push({ name, aliases: [] });
+        addedCount += 1;
+      });
+      return addedCount ? next : current;
+    });
+    setToastMsg(
+      addedCount
+        ? language === "mm"
+          ? `အသင်းနာမည် ${addedCount} ခု ထည့်ပြီးပါပြီ`
+          : `Added ${addedCount} team names`
+        : language === "mm"
+        ? "ထပ်ထည့်စရာ အသင်းနာမည် မရှိပါ"
+        : "Nothing new to add"
+    );
+    setTimeout(() => setToastMsg(null), 2400);
   };
 
   const handleAddMatchRow = (subTab: "local" | "online") => {
@@ -1146,6 +1385,36 @@ export default function App() {
 
           <button
             onClick={() => {
+              setActiveTab("teamNames");
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl font-medium text-sm transition ${
+              activeTab === "teamNames"
+                ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/20"
+                : isLight
+                ? "hover:bg-slate-100 text-slate-700"
+                : "hover:bg-slate-800/80 text-slate-200"
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <Users className="w-5 h-5" />
+              <span>{language === "mm" ? "အသင်းနာမည်များ" : "Team Names"}</span>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono ${
+                activeTab === "teamNames"
+                  ? "bg-slate-950/20 text-slate-950"
+                  : isLight
+                  ? "bg-slate-200 text-slate-700"
+                  : "bg-slate-700 text-slate-300"
+              }`}
+            >
+              {teamNames.length}
+            </span>
+          </button>
+
+          <button
+            onClick={() => {
               setActiveTab("settings");
               setMobileMenuOpen(false);
             }}
@@ -1184,6 +1453,7 @@ export default function App() {
               {activeTab === "scan" && t("scan")}
               {activeTab === "compare" && t("compare")}
               {activeTab === "history" && t("history")}
+              {activeTab === "teamNames" && (language === "mm" ? "အသင်းနာမည်များ" : "Team Names")}
               {activeTab === "settings" && t("settings")}
             </span>
           </div>
@@ -2463,6 +2733,142 @@ export default function App() {
           )}
 
           {/* TAB 5: SETTINGS */}
+          {activeTab === "teamNames" && (
+            <div className="space-y-6 animate-fadeIn max-w-3xl mx-auto">
+              <div>
+                <h2 className={`font-bold text-base ${isLight ? "text-slate-900" : "text-white"}`}>
+                  {language === "mm" ? "အသင်းနာမည်များ" : "Team Names"}
+                </h2>
+                <p className={`text-sm ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                  {language === "mm"
+                    ? "Local နှင့် Online ကွာဟသည့် အသင်းနာမည်များကို ဤနေရာတွင် သတ်မှတ်ပါ။ Scan လုပ်တိုင်း ဤအမည်ကို အမှန်ယူမည်။"
+                    : "Fix the spelling differences between the Local and Online sheets. Every scan is corrected to these names."}
+                </p>
+              </div>
+
+              <div
+                className={`border rounded-2xl p-5 space-y-4 shadow-md ${
+                  isLight ? "bg-white border-slate-200" : "bg-slate-900/60 border-slate-800"
+                }`}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={teamNameDraft}
+                    onChange={(e) => setTeamNameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddTeamName();
+                      }
+                    }}
+                    placeholder={language === "mm" ? "အသင်းနာမည် အသစ် ရိုက်ထည့်ပါ" : "Add a team name"}
+                    className={`flex-1 min-w-[200px] text-sm rounded-lg px-3 py-2 border focus:outline-none focus:ring-1 focus:ring-emerald-400 ${
+                      isLight
+                        ? "bg-white border-slate-300 text-slate-900"
+                        : "bg-slate-950 border-slate-700 text-slate-100"
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddTeamName}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {language === "mm" ? "ထည့်" : "Add"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleImportTeamNamesFromScans}
+                    className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium border transition ${
+                      isLight
+                        ? "border-slate-300 text-slate-700 hover:bg-slate-100"
+                        : "border-slate-700 text-slate-200 hover:bg-slate-800"
+                    }`}
+                  >
+                    <Copy className="w-4 h-4" />
+                    {language === "mm" ? "Scan မှ ကောက်ယူ" : "Import from scans"}
+                  </button>
+                </div>
+
+                {teamNames.length === 0 ? (
+                  <p className={`text-sm py-6 text-center ${isLight ? "text-slate-500" : "text-slate-400"}`}>
+                    {language === "mm"
+                      ? "သိမ်းထားသည့် အသင်းနာမည် မရှိသေးပါ။ Scan မှ ကောက်ယူ ကို နှိပ်ပြီး စတင်နိုင်ပါသည်။"
+                      : "No team names saved yet. Click Import from scans to start."}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {teamNames.map((team, index) => (
+                      <div
+                        key={`${team.name}-${index}`}
+                        className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 ${
+                          isLight ? "border-slate-200 bg-slate-50" : "border-slate-800 bg-slate-950/60"
+                        }`}
+                      >
+                        <span
+                          className={`w-6 shrink-0 text-right text-xs font-mono ${
+                            isLight ? "text-slate-400" : "text-slate-500"
+                          }`}
+                        >
+                          {index + 1}
+                        </span>
+                        <input
+                          type="text"
+                          key={`${index}-${team.name}`}
+                          defaultValue={team.name}
+                          onBlur={(e) => handleRenameTeamName(index, e.target.value)}
+                          className={`flex-1 min-w-[140px] bg-transparent text-sm font-medium rounded px-2 py-1 border focus:outline-none focus:ring-1 focus:ring-emerald-400 ${
+                            isLight ? "border-transparent text-slate-900" : "border-transparent text-slate-100"
+                          }`}
+                        />
+                        <div className="flex flex-wrap items-center gap-1">
+                          {team.aliases.map((alias) => (
+                            <span
+                              key={alias}
+                              className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${
+                                isLight
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-amber-500/15 text-amber-400"
+                              }`}
+                            >
+                              {alias}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAlias(index, alias)}
+                                title={language === "mm" ? "ဖျက်ရန်" : "Remove"}
+                                className="opacity-60 hover:opacity-100"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                          <AliasAdder
+                            isLight={isLight}
+                            language={language}
+                            onAdd={(alias) => handleAddAlias(index, alias)}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTeamName(index)}
+                          title={language === "mm" ? "ဖျက်ရန်" : "Delete"}
+                          className={`shrink-0 p-1.5 rounded-lg transition ${
+                            isLight
+                              ? "text-slate-400 hover:text-red-500 hover:bg-red-50"
+                              : "text-slate-500 hover:text-red-400 hover:bg-red-500/10"
+                          }`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {activeTab === "settings" && (
             <div className="space-y-6 animate-fadeIn max-w-2xl mx-auto">
               <div>
