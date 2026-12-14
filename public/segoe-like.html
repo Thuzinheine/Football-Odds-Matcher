@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Segoe UI Variable ဆင်တူ Fonts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  @font-face { font-family:"Z06-Walone"; src:url("../fonts/Z06-Walone Regular.ttf") format("truetype"); font-weight:400; font-display:swap; }
+  @font-face { font-family:"Z06-Walone"; src:url("../fonts/Z06-Walone Bold.ttf") format("truetype"); font-weight:700; font-display:swap; }
+
+  * { box-sizing: border-box; }
+  body { margin:0; padding:26px 22px 70px; background:#0d1117; color:#e6edf3; font-family:"Inter",sans-serif; }
+  h1 { font-size:21px; margin:0 0 4px; }
+  .sub { color:#8b949e; font-size:12.5px; margin-bottom:20px; line-height:1.6; }
+
+  grid-x { display:block; }
+  .grid { display:grid; grid-template-columns:1fr; gap:12px; max-width:1120px; }
+
+  .card { background:#161b22; border:1px solid #21262d; border-radius:13px; padding:15px 18px; }
+  .card.segoe { background:#1c2530; border-color:#3b82f6; }
+  .card.top  { border-color:#10b981; box-shadow:0 0 0 1px #10b98144; }
+
+  .hdr { display:flex; align-items:baseline; gap:9px; margin-bottom:11px; flex-wrap:wrap; }
+  .nm { font-size:13.5px; font-weight:700; }
+  .badge { font-size:9.5px; font-weight:700; padding:2px 7px; border-radius:20px; letter-spacing:.05em; }
+  .b-win { background:#1e3a8a; color:#93c5fd; }
+  .b-top { background:#052e1f; color:#34d399; }
+  .meta { font-size:11px; color:#6e7681; }
+
+  .row { display:flex; gap:22px; flex-wrap:wrap; }
+  .col { flex:1 1 360px; min-width:0; }
+  .lbl { font-size:9.5px; color:#6e7681; letter-spacing:.07em; text-transform:uppercase; margin-bottom:3px; }
+
+  .s24 { font-size:24px; line-height:1.4; }
+  .s15 { font-size:15px; line-height:1.5; color:#9aa4b2; }
+  .mm { font-family:"Z06-Walone",sans-serif; }
+  b { font-weight:700; }
+</style>
+</head>
+<body>
+
+<h1>Segoe UI Variable ဆင်တူ Fonts</h1>
+<div class="sub">
+  Segoe UI Variable ကို အတုယူထားတဲ့ Google Fonts တွေ။<br>
+  မြန်မာစာက Z06-Walone (မပြောင်း) — English ကိုသာ နှိုင်းယှဉ်ပါ။
+</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const fonts = [
+  { n:"Segoe UI Variable", f:'"Segoe UI Variable Text"', segoe:true, meta:"Windows 11 UI — မှန်ကန်စံ (ဝဘ်မှာ မရ)" },
+  { n:"Manrope",      f:'"Manrope"',      meta:"geometric · rounded corners · tall x-height", top:true },
+  { n:"Public Sans",  f:'"Public Sans"',  meta:"USWDS — neo-grotesque, UI-optimised" },
+  { n:"Source Sans 3",f:'"Source Sans 3"',meta:"Adobe — humanist, soft, neutral" },
+  { n:"Nunito Sans",  f:'"Nunito Sans"',  meta:"Nunito ၏ ရိုးရှင်းသော အမျိုးအစား" },
+  { n:"Figtree",      f:'"Figtree"',      meta:"modern geometric, friendly" },
+  { n:"DM Sans",      f:'"DM Sans"',      meta:"low-contrast geometric" },
+  { n:"Hanken Grotesk",f:'"Hanken Grotesk"',meta:"soft grotesque, rounded" },
+  { n:"Plus Jakarta Sans",f:'"Plus Jakarta Sans"',meta:"geometric, clear terminals" },
+  { n:"Onest",        f:'"Onest"',        meta:"very close to Segoe — humanist geometric" },
+  { n:"Nunito",       f:'"Nunito"',       meta:"fully rounded · softest" },
+  { n:"Rubik",        f:'"Rubik"',        meta:"rounded corners, slightly condensed" },
+  { n:"Outfit",       f:'"Outfit"',       meta:"pure geometric, wide" },
+  { n:"Be Vietnam Pro",f:'"Be Vietnam Pro"',meta:"friendly geometric UI face" },
+  { n:"Inter",        f:'"Inter"',        meta:"current — sharp, technical" },
+];
+
+const EN  = "Local Baseline Scan Both";
+const EN2 = "Google Gemini · Dark Mode · 2.5";
+const MM  = "ကြေးစားရွက် အသင်းနာမည်များ";
+
+const grid = document.getElementById('grid');
+fonts.forEach(f => {
+  const d = document.createElement('div');
+  d.className = 'card' + (f.segoe?' segoe':'') + (f.top?' top':'');
+  d.innerHTML = `
+    <div class="hdr">
+      <span class="nm">${f.n}</span>
+      ${f.segoe?'<span class="badge b-win">WINDOWS 11</span>':''}
+      ${f.top?'<span class="badge b-top">ထောက်ခံ</span>':''}
+      <span class="meta">${f.meta}</span>
+    </div>
+    <div class="row">
+      <div class="col">
+        <div class="lbl">English — Bold</div>
+        <div class="s24" style="font-family:${f.f},sans-serif"><b>${EN}</b></div>
+        <div class="lbl" style="margin-top:7px">English — Regular</div>
+        <div class="s15" style="font-family:${f.f},sans-serif">${EN2}</div>
+      </div>
+      <div class="col">
+        <div class="lbl">English + မြန်မာ ရောနှော</div>
+        <div class="s24 mm">
+          <span style="font-family:${f.f},sans-serif"><b>Local</b></span> Baseline ·
+          <span style="font-family:${f.f},sans-serif"><b>Scan</b></span> ကြေးစားရွက်
+        </div>
+        <div class="s15 mm" style="margin-top:6px">
+          <span style="font-family:${f.f},sans-serif">2.5 · -65 · 18:30</span> — အသင်းနာမည်များ
+        </div>
+      </div>
+    </div>`;
+  grid.appendChild(d);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>English Font ရွေးချယ်ရန်</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Varela+Round&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Signika+Negative:wght@400;700&display=swap" rel="stylesheet" />
+<style>
+  @font-face { font-family:"Z06-Walone"; src:url("../fonts/Z06-Walone Regular.ttf") format("truetype"); font-weight:400; font-display:swap; }
+  @font-face { font-family:"Z06-Walone"; src:url("../fonts/Z06-Walone Bold.ttf") format("truetype"); font-weight:700; font-display:swap; }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 24px 60px;
+    background: #0d1117; color: #e6edf3;
+    font-family: "Inter", sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #8b949e; font-size: 13px; margin-bottom: 22px; }
+
+  .grid { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 1080px; }
+
+  .card {
+    background: #161b22; border: 1px solid #21262d; border-radius: 14px;
+    padding: 18px 20px; position: relative;
+  }
+  .card.pick { border-color: #10b981; box-shadow: 0 0 0 1px #10b98155; }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: .04em;
+    text-transform: uppercase; color: #8b949e; margin-bottom: 10px;
+  }
+  .name { color: #e6edf3; font-size: 13px; font-weight: 700; }
+  .meta { font-size: 11px; font-weight: 400; color: #6e7681; margin-left: 6px; }
+
+  .sample { font-size: 21px; line-height: 1.55; margin-bottom: 12px; }
+  .sample b { font-weight: 700; }
+  .odds { font-size: 14px; color: #9aa4b2; }
+
+  /* The Myanmar line is always Z06-Walone so only the English changes. */
+  .mm { font-family: "Z06-Walone", sans-serif; }
+
+  .row { display:flex; align-items:baseline; gap:18px; flex-wrap:wrap; }
+  .col { flex:1 1 340px; min-width:0; }
+  .lbl { font-size:10px; color:#6e7681; letter-spacing:.06em; text-transform:uppercase; margin-bottom:2px; }
+</style>
+</head>
+<body>
+
+<h1>English Font ရွေးချယ်ရန်</h1>
+<div class="sub">
+  မြန်မာစာက Z06-Walone အတိုင်း ပြောင်းမထားပါ။ English စာ ဘယ်ဖောင့်နဲ့ ကိုက်ညီလဲသာ ကြည့်ပါ။
+</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+const fonts = [
+  { id:"Inter",        label:"Inter",             meta:"400 · 700 — neutrally clean, square-ish",      fam:'"Inter"',        pick:true },
+  { id:"Manrope",      label:"Manrope",           meta:"400 · 700 — geometric, semi-rounded",          fam:'"Manrope"' },
+  { id:"Nunito",       label:"Nunito",            meta:"400 · 700 — fully rounded terminals",          fam:'"Nunito"' },
+  { id:"Baloo 2",      label:"Baloo 2",           meta:"400 · 700 — chubby, playful",                  fam:'"Baloo 2"' },
+  { id:"Quicksand",    label:"Quicksand",         meta:"400 · 700 — very round (အရင် သုံးခဲ့တာ)",       fam:'"Quicksand"' },
+  { id:"Fredoka",      label:"Fredoka",           meta:"400 · 700 — rounded, friendly",                fam:'"Fredoka"' },
+  { id:"Comfortaa",    label:"Comfortaa",         meta:"400 · 700 — very round, wide",                 fam:'"Comfortaa"' },
+  { id:"Varela Round", label:"Varela Round",      meta:"400 only — Bold မရှိ",                          fam:'"Varela Round"' },
+  { id:"Signika Negative", label:"Signika Negative", meta:"400 · 700 — condensed, soft corners",       fam:'"Signika Negative"' },
+];
+
+const EN  = "Local Baseline Scan Both Online Website";
+const EN2 = "Google Gemini  OpenRouter / Custom  Dark Mode";
+const MM  = "ကြေးစားရွက် အသင်းနာမည်များ";
+
+const grid = document.getElementById('grid');
+fonts.forEach(f => {
+  const card = document.createElement('div');
+  card.className = 'card' + (f.pick ? ' pick' : '');
+  card.innerHTML = `
+    <div class="tag">
+      <span class="name">${f.label}</span>
+      <span class="meta">${f.meta}</span>
+    </div>
+    <div class="row">
+      <div class="col">
+        <div class="lbl">English</div>
+        <div class="sample" style="font-family:${f.fam}, sans-serif">
+          <b>${EN}</b><br>
+          <span class="odds">${EN2}</span>
+        </div>
+      </div>
+      <div class="col">
+        <div class="lbl">English + မြန်မာ ရောနှော (မြန်မာ = Z06-Walone)</div>
+        <div class="sample mm">
+          <span style="font-family:${f.fam}, sans-serif"><b>Local</b></span>
+          <span>Baseline</span> ·
+          <span style="font-family:${f.fam}, sans-serif">Scan</span>
+          <span>ကြေးစားရွက်</span>
+          <span style="font-family:${f.fam}, sans-serif">2.5</span>
+        </div>
+        <div class="sample mm" style="font-size:15px">
+          <span style="font-family:${f.fam}, sans-serif">Google Gemini</span> —
+          <span>အသင်းနာမည်များ</span>
+        </div>
+      </div>
+    </div>`;
+  grid.appendChild(card);
+});
+</script>
+</body>
+</html>

@@ -8,16 +8,16 @@
  *              Z06-Walone Regular.ttf   → 400
  *              Z06-Walone Bold.ttf      → 700
  *
- * ENGLISH  → Inter (Google Fonts) with a generic sans-serif tail.
+ * ENGLISH  → Outfit (Google Fonts) with a generic sans-serif tail.
  *            It ships a genuine 400 and 700, so no weight is ever
  *            synthesised.
  *
  * HOW THE SPLIT WORKS
- * Inter carries only Latin. Placed FIRST in the stack, it draws all
+ * Outfit carries only Latin. Placed FIRST in the stack, it draws all
  * English/digits, and the browser automatically falls through to
- * Z06-Walone for every Myanmar codepoint (U+1000–U+109F) that Inter
+ * Z06-Walone for every Myanmar codepoint (U+1000–U+109F) that Outfit
  * does not contain. So one font stack gives:
- *     English → Inter      Myanmar → Z06-Walone
+ *     English → Outfit      Myanmar → Z06-Walone
  * with the correct Regular/Bold file chosen on each side.
  * ------------------------------------------------------------------ */
 
@@ -46,8 +46,8 @@
 }
 
 @theme {
-  /* Latin first (Inter), Myanmar second (Z06-Walone), then sans-serif. */
-  --font-sans: "Inter", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
+  /* Latin first (Outfit), Myanmar second (Z06-Walone), then sans-serif. */
+  --font-sans: "Outfit", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, sans-serif;
 }
 
@@ -71,7 +71,7 @@ body {
  * The Myanmar family only ships 300 / 400 / 700. Snap Tailwind's
  * in-between weights onto those real cuts so the browser never draws a
  * fake bold from a neighbouring file — that is what smears Myanmar
- * glyphs. Inter itself is variable (100–900), so English looks right at
+ * glyphs. Outfit itself is variable (100–900), so English looks right at
  * every one of these weights; only the Myanmar side is constrained to
  * the three files we actually have.
  *
