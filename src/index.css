@@ -129,3 +129,67 @@ strong {
 .animate-fadeIn {
   animation: fadeIn 0.25s ease-out;
 }
+
+/* ------------------------------------------------------------------ *
+ * Transitions
+ *
+ * Tailwind's `transition` utility only covers a short list of
+ * properties (colour, opacity, transform, shadow). Switching the Team
+ * Name page between List and Grid replaces the whole layout, so what
+ * actually moves is grid-template-columns, gap and the width/height of
+ * each tile — none of which were being animated, so the card appeared
+ * to snap.
+ *
+ * These rules cover the layout properties as well, and are deliberately
+ * unlayered so they win over the utility's own list. The curve is an
+ * ease-out with a soft landing; 220ms is short enough to feel instant
+ * and long enough to read as motion rather than a jump.
+ * ------------------------------------------------------------------ */
+.transition {
+  transition-property: color, background-color, border-color, text-decoration-color, fill, stroke,
+    opacity, box-shadow, transform, filter, backdrop-filter, grid-template-columns, grid-template-rows,
+    gap, width, height, max-width, max-height, margin, padding, inset;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: 220ms;
+}
+
+/* Switching views re-renders the list, so new tiles should ease in
+   rather than pop. Only on insert — editing a name must not flicker. */
+@keyframes tileIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.view-switch > * {
+  animation: tileIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Stagger the first few tiles so a grid fills in rather than arriving
+   all at once. Capped by the nth-child list, so a long roster does not
+   wait on a slow cascade. */
+.view-switch > *:nth-child(1) { animation-delay: 0ms; }
+.view-switch > *:nth-child(2) { animation-delay: 24ms; }
+.view-switch > *:nth-child(3) { animation-delay: 48ms; }
+.view-switch > *:nth-child(4) { animation-delay: 72ms; }
+.view-switch > *:nth-child(5) { animation-delay: 96ms; }
+.view-switch > *:nth-child(6) { animation-delay: 120ms; }
+.view-switch > *:nth-child(n + 7) { animation-delay: 140ms; }
+
+/* Respect the OS "reduce motion" setting: keep the fade, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .transition {
+    transition-duration: 1ms;
+  }
+  .view-switch > * {
+    animation: fadeIn 0.15s ease-out both;
+    animation-delay: 0ms !important;
+    transform: none;
+  }
+}
+

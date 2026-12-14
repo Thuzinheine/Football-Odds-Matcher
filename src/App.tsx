@@ -365,7 +365,11 @@ function TeamRow(props: {
         )}
       </div>
 
-      <div className={`flex flex-wrap items-center gap-1 ${grid ? "" : "max-w-[55%]"}`}>
+      {/* Aliases, the "+ alias" button and Delete share one row. Delete used
+          to sit on its own line in grid mode, which left a dead band of
+          space under every tile; keeping it here closes that gap and puts
+          every action for a team on one line. */}
+      <div className={`flex flex-wrap items-center gap-1 ${grid ? "mt-auto w-full" : "w-full"}`}>
         {team.aliases.map((alias) => (
           <span
             key={alias}
@@ -377,7 +381,7 @@ function TeamRow(props: {
             <button
               type="button"
               onClick={() => props.onRemoveAlias(team.name, alias)}
-              title={language === "mm" ? "ဖျက်ရန်" : "Remove"}
+              title={language === "mm" ? "မူကွဲ ဖျက်ရန်" : "Remove alias"}
               className="opacity-60 hover:opacity-100"
             >
               ×
@@ -389,20 +393,21 @@ function TeamRow(props: {
           language={language}
           onAdd={(alias) => props.onAddAlias(team.name, alias)}
         />
+        {/* ml-auto pins Delete to the right edge of the row, so it lines up
+            at the same height as "+ alias" instead of dropping below it. */}
+        <button
+          type="button"
+          onClick={() => props.onDelete(team.name)}
+          title={language === "mm" ? "ဖျက်ရန်" : "Delete"}
+          className={`shrink-0 ml-auto p-1.5 rounded-lg transition ${
+            isLight
+              ? "text-slate-400 hover:text-red-500 hover:bg-red-50"
+              : "text-slate-500 hover:text-red-400 hover:bg-red-500/10"
+          }`}
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={() => props.onDelete(team.name)}
-        title={language === "mm" ? "ဖျက်ရန်" : "Delete"}
-        className={`shrink-0 p-1.5 rounded-lg transition ${grid ? "self-end" : ""} ${
-          isLight
-            ? "text-slate-400 hover:text-red-500 hover:bg-red-50"
-            : "text-slate-500 hover:text-red-400 hover:bg-red-500/10"
-        }`}
-      >
-        <Trash2 className="w-4 h-4" />
-      </button>
     </div>
   );
 }
@@ -3240,7 +3245,7 @@ export default function App() {
                           <ChevronRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 view-switch">
                         {group.teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}
@@ -3273,8 +3278,8 @@ export default function App() {
                   <div
                     className={
                       teamViewMode === "grid"
-                        ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2"
-                        : "space-y-2"
+                        ? "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 view-switch"
+                        : "space-y-2 view-switch"
                     }
                   >
                   {leagueTeams.length === 0 ? (
@@ -3429,7 +3434,7 @@ export default function App() {
                       // List = one full-width row per team; Grid = tiles, two or
                       // three to a row, so a long roster is scanned by eye
                       // instead of read line by line.
-                      <div className={teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2" : "space-y-2"}>
+                      <div className={teamViewMode === "grid" ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 view-switch" : "space-y-2 view-switch"}>
                         {filteredLeagueGroups[0].teams.map((team, index) => (
                           <TeamRow
                             key={`${team.name}-${index}`}
