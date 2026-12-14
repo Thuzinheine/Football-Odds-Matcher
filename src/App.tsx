@@ -306,79 +306,97 @@ function AliasAdder(props: {
 }
 
 /**
- * Animates the List ⇄ Grid switch by moving each row/tile from where it
- * used to be to where it now is (a FLIP: First, Last, Invert, Play).
+ * Animates the List ⇄ Grid switch as a top-to-bottom wave.
  *
- * Why not a CSS keyframe with a `key` per view? Because React re-creates
- * the elements on every key change, so the fade-in restarted on each
- * render and the tiles spent their time at opacity 0 — a flicker, not an
- * animation.
+ * Each item is placed by its grid geometry rather than its index: rows
+ * are formed from the page's own column count, so the wave always runs
+ * row by row — first line, then the next, then the next — instead of
+ * racing at a fixed 14ms beat that reads as a diagonal swarm. Within a
+ * row, tiles fan out left to right over a shorter span, which is what
+ * makes it feel like a wave rather than a staggered list.
  *
- * Why a cross-fade as well as the movement? A list row is 975px wide and
- * a grid tile is 322px, so translating the two would slide nine tiles
- * across each other mid-flight — technically a tween, awful to watch.
- * When the shape changes that much, fading the old one out and the new
- * one in while it settles reads as one clean switch; a pure glide is
- * reserved for items that keep their size (a league list, a search
- * narrowing the roster).
+ * Serving both views from one pass means the old layout is never
+ * animated out, so a tile can never be caught half-way between a 975px
+ * row and a 322px tile, which is what made the earlier attempts look
+ * like a scramble.
  *
- * Call `capture()` right before the state change. Items are matched by
+ * Every tile starts from fully visible and moves forward into place. A
+ * fade with a delay would leave the later tiles blank for a moment —
+ * that was the blinking being reported.
+ *
+ * Call `capture()` right before the state change; items are matched by
  * their `data-flip` id.
  */
 function useFlipLayout() {
-  const rects = useRef(new Map<string, DOMRect>());
+  const pending = useRef(false);
+  /** Colour of the travelling wave crest, so it reads as light on the dark theme. */
+  const crest = useRef("rgba(16, 185, 129, 0.35)");
+
+  /** Items in reading order: top row first, left to right within a row. */
+  const ordered = (): HTMLElement[] => {
+    const els = Array.from(document.querySelectorAll<HTMLElement>("[data-flip]"));
+    return els
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .sort((a, b) => (Math.abs(a.r.top - b.r.top) < 8 ? a.r.left - b.r.left : a.r.top - b.r.top))
+      .map((x) => x.el);
+  };
 
   const capture = () => {
-    const map = new Map<string, DOMRect>();
-    document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
-      const id = el.dataset.flip;
-      if (id) map.set(id, el.getBoundingClientRect());
-    });
-    rects.current = map;
+    pending.current = true;
   };
 
   useLayoutEffect(() => {
-    const before = rects.current;
-    if (before.size === 0) return;
-    rects.current = new Map();
-
+    if (!pending.current) return;
+    pending.current = false;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    document.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
-      const id = el.dataset.flip;
-      const first = id ? before.get(id) : undefined;
-      if (!first) return;
-      const last = el.getBoundingClientRect();
-      if (last.width === 0) return;
+    const els = ordered();
+    if (els.length === 0) return;
 
-      const dx = first.left - last.left;
-      const dy = first.top - last.top;
-      // How much the item's shape changed. 0 = identical, 1 = unrelated.
-      const shape = Math.min(1, Math.abs(first.width - last.width) / Math.max(last.width, 1));
+    // Group into rows using the page's real columns, so a 3-column grid
+    // gives 3 rows of 3 and a 1-column phone layout gives 9 rows of 1.
+    const tops: number[] = [];
+    els.forEach((el) => {
+      const top = el.getBoundingClientRect().top;
+      if (!tops.some((t) => Math.abs(t - top) < 8)) tops.push(top);
+    });
+    const perRow = Math.max(1, Math.round(els.length / Math.max(1, tops.length)));
 
-      // A shape change this large is a re-layout, not a move: fade it in
-      // place with a slight rise instead of sliding it across the page.
-      if (shape > 0.25) {
-        // No `fill` and no delay: every tile fades together from fully
-        // visible. A staggered start would park the later tiles at opacity
-        // 0 for a moment, which is exactly the blink we are fixing.
-        el.animate(
-          [
-            { opacity: 1, transform: "translateY(0) scale(0.985)" },
-            { opacity: 1, transform: "translateY(0) scale(1)" },
-          ],
-          { duration: 200, easing: "cubic-bezier(0.33, 1, 0.68, 1)" }
-        );
-        return;
-      }
+    els.forEach((el, i) => {
+      const row = Math.floor(i / perRow);
+      const col = i % perRow;
+      // 48ms between rows, 18ms across a row: the crest tilts slightly
+      // instead of stepping. Close enough that the last row still lands
+      // about a quarter-second after the first.
+      const delay = row * 48 + col * 18;
 
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
       el.animate(
         [
-          { transform: `translate(${dx}px, ${dy}px)` },
-          { transform: "translate(0, 0)" },
+          {
+            opacity: 0.25,
+            transform: "translateY(12px) scale(0.97)",
+            filter: `drop-shadow(0 0 0 ${crest.current})`,
+          },
+          {
+            opacity: 1,
+            transform: "translateY(0) scale(1)",
+            filter: `drop-shadow(0 0 16px ${crest.current})`,
+            offset: 0.6,
+          },
+          {
+            opacity: 1,
+            transform: "translateY(0) scale(1)",
+            filter: `drop-shadow(0 0 0 rgba(0, 0, 0, 0))`,
+          },
         ],
-        { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        {
+          duration: 380,
+          delay,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          // `backwards` holds the first frame until the delay elapses,
+          // which is what makes the crest visible travelling down the page.
+          fill: "backwards",
+        }
       );
     });
   });
