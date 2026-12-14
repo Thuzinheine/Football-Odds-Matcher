@@ -2,9 +2,12 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
+// `vite` is imported lazily inside createApp(), and only in development:
+// it is a devDependency, so a production install on a serverless host
+// does not ship it, and a static import here would fail at module load
+// with ERR_MODULE_NOT_FOUND before any route could answer.
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1159,6 +1162,10 @@ Return ONLY valid JSON matching this structure:
   });
 
   if (process.env.NODE_ENV !== "production") {
+    // Loaded here rather than at the top of the file: Vite is a
+    // devDependency, so a production install has no `vite` to import, and
+    // a serverless function would crash before serving a single route.
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({ server: { middlewareMode: true } });
     app.use(vite.middlewares);
   } else {

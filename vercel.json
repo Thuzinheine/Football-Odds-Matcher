@@ -2,14 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
-  "installCommand": "npm install",
+  "installCommand": "npm install --include=dev",
   "functions": {
     "api/index.ts": {
       "maxDuration": 60,
       "memory": 1024
     }
   },
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "/api" }
-  ]
+  "rewrites": [{ "source": "/api/:path*", "destination": "/api" }]
 }
