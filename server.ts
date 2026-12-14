@@ -603,7 +603,7 @@ export async function createApp(options: { devMiddleware?: boolean } = {}) {
       }
 
       const probe = await fetch(
-        "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1",
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}&pageSize=1`,
         { headers: { "x-goog-api-key": key } }
       );
       const data: any = await probe.json().catch(() => ({}));
@@ -625,8 +625,12 @@ export async function createApp(options: { devMiddleware?: boolean } = {}) {
       });
     } catch (err: any) {
       console.error("Connection test error:", err);
-      const apiError = toApiError(err);
-      return res.status(apiError.status).json({ error: apiError.message });
+      try {
+        const apiError = toApiError(err);
+        return res.status(apiError.status).json({ error: apiError.message });
+      } catch (innerErr: any) {
+        return res.status(500).json({ error: innerErr?.message || err?.message || "Internal server error during connection test." });
+      }
     }
   });
 
