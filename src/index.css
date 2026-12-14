@@ -1,17 +1,24 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------ *
- * Myanmar typefaces — ONE family, three real weights.
+ * Typography
  *
- *   fonts/Z06-Walone Thin.ttf      → 300 (light / secondary)
- *   fonts/Z06-Walone Regular.ttf   → 400 (body)
- *   fonts/Z06-Walone Bold.ttf      → 700 (headings, table emphasis)
+ * MYANMAR  → fonts/ in this repo, one family with three real weights:
+ *              Z06-Walone Thin.ttf      → 300
+ *              Z06-Walone Regular.ttf   → 400
+ *              Z06-Walone Bold.ttf      → 700
  *
- * All three declare the same family name ("Z06-Walone") so a normal
- * `font-weight` picks the matching file. Nothing is synthesised by the
- * browser, which matters for Myanmar: a faked bold smears the glyphs.
+ * ENGLISH  → Quicksand (Google Fonts), rounded to match the soft,
+ *            circular shapes of the Myanmar face. It ships a genuine
+ *            400 and 700, so no weight is ever synthesised.
  *
- * font-display: swap keeps the odds table readable while a file loads.
+ * HOW THE SPLIT WORKS
+ * Quicksand carries only Latin. Placed FIRST in the stack, it draws all
+ * English/digits, and the browser automatically falls through to
+ * Z06-Walone for every Myanmar codepoint (U+1000–U+109F) that Quicksand
+ * does not contain. So one font stack gives:
+ *     English → Quicksand      Myanmar → Z06-Walone
+ * with the correct Regular/Bold file chosen on each side.
  * ------------------------------------------------------------------ */
 
 @font-face {
@@ -39,10 +46,9 @@
 }
 
 @theme {
-  /* Myanmar first, then system Myanmar + Latin fallbacks so text stays
-     readable while the TTF is still downloading. */
-  --font-sans: "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar", ui-sans-serif,
-    system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Latin first (Quicksand), Myanmar second (Z06-Walone). */
+  --font-sans: "Quicksand", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 html,
@@ -52,12 +58,24 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* The family only ships 300 / 400 / 700. Map Tailwind's in-between weights
-   onto those three, otherwise `font-medium` (500) and `font-semibold` (600)
-   would be drawn by the browser as a fake bold of a neighbouring cut — which
-   smears Myanmar glyphs.
-   These rules are deliberately unlayered: Tailwind's utilities live in a
-   layer, and unlayered CSS always wins the cascade over any layer. */
+/* Digital readouts (clock, odds, keyboard shortcuts) stay monospaced so
+   digits line up in the table columns; Myanmar inside them still falls
+   through to Z06-Walone. */
+.font-mono {
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Consolas, "Z06-Walone", monospace;
+}
+
+/* ------------------------------------------------------------------ *
+ * Weight mapping
+ *
+ * Both families only ship 300 / 400 / 700 (Quicksand: 400 / 700).
+ * Snap Tailwind's in-between weights onto those real cuts so the
+ * browser never draws a fake bold from a neighbouring file — that is
+ * what smears Myanmar glyphs.
+ *
+ * These rules are deliberately unlayered: Tailwind's utilities live in
+ * a layer, and unlayered CSS always wins over any layer.
+ * ------------------------------------------------------------------ */
 .font-bold,
 .font-extrabold,
 .font-black,
