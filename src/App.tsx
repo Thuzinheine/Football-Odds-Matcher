@@ -202,6 +202,8 @@ type LeagueTeamNames = {
 };
 
 const TEAM_NAMES_KEY = "odds_team_names_v2";
+/** Remembers whether the Team Names page was last left in list or grid view. */
+const TEAM_VIEW_KEY = "odds_team_view_mode";
 
 /** Trim + collapse inner whitespace so "လာဇီယို  " matches "လာဇီယို". */
 function normalizeTeamKey(raw?: string): string {
@@ -580,10 +582,26 @@ export default function App() {
   const [teamNameDraft, setTeamNameDraft] = useState("");
   /** Which league section is open; "" = collapsed list of leagues. */
   const [activeTeamLeague, setActiveTeamLeague] = useState<string>("");
-  /** How the team list is drawn: a single column of rows, or a tile grid. */
-  const [teamViewMode, setTeamViewMode] = useState<"list" | "grid">("list");
+  /** How the team list is drawn: a single column of rows, or a tile grid.
+   *  Restored from the last session, so a refresh does not undo the choice. */
+  const [teamViewMode, setTeamViewMode] = useState<"list" | "grid">(() => {
+    try {
+      const saved = localStorage.getItem(TEAM_VIEW_KEY);
+      return saved === "grid" ? "grid" : "list";
+    } catch {
+      return "list";
+    }
+  });
   /** Glides rows between their list and grid positions on the view switch. */
-  const captureFlip = useFlipLayout()
+  const captureFlip = useFlipLayout();
+
+  /** Switches and remembers the view, so a refresh reopens the same way. */
+  const changeTeamView = (mode: "list" | "grid") => {
+    setTeamViewMode(mode);
+    try {
+      localStorage.setItem(TEAM_VIEW_KEY, mode);
+    } catch {}
+  };
   /** Free-text filter across every league, so a name can be found without
    *  opening each league in turn once the list grows past a few hundred. */
   const [teamSearch, setTeamSearch] = useState("");
@@ -3286,7 +3304,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       captureFlip();
-                      setTeamViewMode("list");
+                      changeTeamView("list");
                     }}
                     title={language === "mm" ? "စာရင်းပုံစံ" : "List view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
@@ -3304,7 +3322,7 @@ export default function App() {
                     type="button"
                     onClick={() => {
                       captureFlip();
-                      setTeamViewMode("grid");
+                      changeTeamView("grid");
                     }}
                     title={language === "mm" ? "ဇယားကွက်ပုံစံ" : "Grid view"}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
