@@ -69,12 +69,19 @@ body {
  * width, so columns still line up but nothing looks out of place.
  * Figtree ships proportional digits by default; `tabular-nums` switches
  * the OpenType `tnum` feature on. Myanmar inside these cells still falls
- * through to Z06-Walone because Figtree carries no Myanmar glyphs. */
+ * through to Z06-Walone because Figtree carries no Myanmar glyphs.
+ *
+ * Figtree runs optically large next to Z06-Walone at the same px, and a
+ * price like "1 -70" fills the cell while the team names beside it sit
+ * quietly. 0.94em trims the digits back so the two faces read as one
+ * size. Only the Latin side shrinks; the generic Myanmar fallbacks keep
+ * their natural size, and the bold weight stays solid at this scale. */
 .font-mono {
   --font-mono: "Figtree", "Z06-Walone", "Padauk", "Myanmar Text", "Noto Sans Myanmar",
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif, sans-serif;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
+  font-size: 0.94em;
 }
 
 /* ------------------------------------------------------------------ *

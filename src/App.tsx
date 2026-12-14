@@ -2401,8 +2401,12 @@ export default function App() {
                                     </td>
                                     {/* Body 1 — မူလဂိုးလိုင်းကြေး; old price struck through, new one red */}
                                     <td
-                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono font-bold whitespace-nowrap ${
-                                        bodyChanged ? "text-red-500" : isLight ? "text-slate-900" : "text-slate-100"
+                                      className={`py-2.5 px-2 border border-slate-700/20 text-center font-mono whitespace-nowrap ${
+                                        bodyChanged
+                                          ? "text-red-500"
+                                          : isLight
+                                          ? "text-slate-900"
+                                          : "text-slate-100"
                                       }`}
                                     >
                                       {isEditMode ? (
@@ -2413,7 +2417,7 @@ export default function App() {
                                             onChange={(e) =>
                                               handleMatchFieldChange(scanSubTab, globalIndex, "handicap", e.target.value)
                                             }
-                                            className="w-full bg-transparent text-center font-mono font-bold text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1"
+                                            className="w-full bg-transparent text-center font-mono text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1"
                                           />
                                           <input
                                             type="text"
@@ -2509,7 +2513,7 @@ export default function App() {
                                             onChange={(e) =>
                                               handleMatchFieldChange(scanSubTab, globalIndex, "goalLine", e.target.value)
                                             }
-                                            className={`w-full bg-transparent text-center font-mono font-bold text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
+                                            className={`w-full bg-transparent text-center font-mono text-sm focus:outline-none focus:ring-1 focus:ring-emerald-400 rounded px-1 ${
                                               isLight ? "text-slate-900" : "text-slate-100"
                                             }`}
                                           />
