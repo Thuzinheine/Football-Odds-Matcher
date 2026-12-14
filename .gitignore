@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 server.js
+index.server.js
 coverage/
 .DS_Store
 *.log

@@ -4,21 +4,23 @@
 // this file to decide which other files it uploads with the function, and
 // its tracer (the same @vercel/nft you can install locally) does not follow
 // TypeScript: with an equivalent api/index.ts the trace returned 2 files
-// and silently left server.ts out of the upload, so every request died at
-// module load with FUNCTION_INVOCATION_FAILED and no stack for the
-// handler's own try/catch to report. Measured from here: 3 files with
-// server.ts present.
+// and silently left the server module out of the upload, so every request
+// died at module load with FUNCTION_INVOCATION_FAILED and no stack for the
+// handler's own try/catch to report.
 //
-// The import below names the .ts source explicitly. An import of
-// "../server.js" resolves to the stale root-level bundle instead — 371
-// files — which is the trap this file exists to avoid.
-import { createApp } from "../server.ts";
+// The import below names server.js, which `npm run build:web` compiles from
+// server.ts before this file is ever traced. Importing "../server.ts" works
+// too, but only from Node 22.18 onwards and only while the source stays
+// within erasable syntax; the compiled file removes both conditions. It
+// must not name a .ts file, or the trace uploads source the runtime has to
+// strip.
+import { createApp } from "../server.js";
 
 // Built once per instance and reused, so a warm function skips setup.
 let appPromise = null;
 
 const getApp = () => {
-  appPromise ??= createApp();
+  appPromise ??= createApp({ apiOnly: true });
   return appPromise;
 };
 

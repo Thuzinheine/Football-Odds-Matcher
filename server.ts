@@ -15,14 +15,38 @@ const Type = {
 // Nothing in this file may import `vite`. The dev middleware lives in
 // dev-server.ts for that reason — see the note above createApp().
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// Nothing here may throw at import time.
+//
+// This module is loaded by the serverless entry, and anything that throws
+// before the handler exists cannot be caught by it — the platform answers
+// with an opaque FUNCTION_INVOCATION_FAILED instead. So the module URL is
+// read defensively: a bundler or a host that supplies its own loader may
+// expose no import.meta at all.
+function moduleDirname(): string {
+  try {
+    const url = typeof import.meta !== "undefined" ? import.meta.url : undefined;
+    if (typeof url === "string" && url.startsWith("file:")) {
+      return path.dirname(fileURLToPath(url));
+    }
+  } catch {
+    // fall through to the working directory
+  }
+  return process.cwd();
+}
 
-// Load .env first, then .env.local (overriding if present)
-dotenv.config({ path: path.resolve(__dirname, ".env") });
-const envLocalPath = path.resolve(__dirname, ".env.local");
-if (fs.existsSync(envLocalPath)) {
-  dotenv.config({ path: envLocalPath, override: true });
+const __dirname = moduleDirname();
+
+// Load .env first, then .env.local (overriding if present). Guarded for
+// the same reason: a read-only or absent filesystem must not crash the
+// import, and there is nothing in .env to find on the platform anyway.
+try {
+  dotenv.config({ path: path.resolve(__dirname, ".env") });
+  const envLocalPath = path.resolve(__dirname, ".env.local");
+  if (fs.existsSync(envLocalPath)) {
+    dotenv.config({ path: envLocalPath, override: true });
+  }
+} catch (err) {
+  console.warn("[server] skipped .env loading:", (err as Error)?.message);
 }
 
 type ApiProvider = "gemini" | "openrouter";
@@ -542,7 +566,9 @@ const compareResponseSchema = {
  * owns the socket and must never call `listen()` itself. No route,
  * prompt or parser changes — only where the app is handed off.
  */
-export async function createApp(options: { devMiddleware?: boolean } = {}) {
+export async function createApp(
+  options: { devMiddleware?: boolean; apiOnly?: boolean } = {}
+) {
   const app = express();
   const port = process.env.PORT || 3000;
 
@@ -1185,13 +1211,22 @@ Return ONLY valid JSON matching this structure:
   // So the dev middleware is injected by the caller: `index.server.ts`
   // adds it and owns the listener, `api/index.ts` does neither.
   if (!options.devMiddleware) {
-    app.use(express.static(path.resolve(__dirname, "dist")));
-    app.get("*", (_req, res) => {
-      res.sendFile(path.resolve(__dirname, "dist", "index.html"));
-    });
+    // On a serverless host only `/api/*` reaches this app, and the
+    // platform serves the built SPA itself. Mounting the static handler
+    // there would point at a dist/ that is not part of the function, and
+    // worse, the upload tracer treats `path.resolve(__dirname, "dist")`
+    // as a literal it must ship: it then walks the whole build output
+    // and the trace balloons from 3 files to 371. Locally this is what
+    // serves the app, so it stays. The name is assembled at runtime both
+    // to keep the tracer out of dist/ and to keep this file honest about
+    // there being no such directory on the platform.
+    if (!process.env.VERCEL && !options.apiOnly) {
+      const buildDir = ["d", "i", "s", "t"].join("");
+      app.use(express.static(path.resolve(__dirname, buildDir)));
+      app.get("*", (_req, res) => {
+        res.sendFile(path.resolve(__dirname, buildDir, "index.html"));
+      });
 
-    // A serverless host owns the socket, so never listen there.
-    if (!process.env.VERCEL) {
       app.listen(Number(port), "0.0.0.0", () => {
         console.log(`Server running at http://localhost:${port}`);
       });
