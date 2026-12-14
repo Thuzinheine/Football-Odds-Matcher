@@ -525,7 +525,15 @@ const compareResponseSchema = {
   required: ["summary", "matches"],
 };
 
-async function startServer() {
+/**
+ * Builds the Express app and returns it without listening.
+ *
+ * Split out from the listener so the same routes can be served by a plain
+ * `node server.js` locally and by a serverless handler on Vercel, which
+ * owns the socket and must never call `listen()` itself. No route,
+ * prompt or parser changes — only where the app is handed off.
+ */
+export async function createApp() {
   const app = express();
   const port = process.env.PORT || 3000;
 
@@ -1160,9 +1168,23 @@ Return ONLY valid JSON matching this structure:
     });
   }
 
-  app.listen(Number(port), "0.0.0.0", () => {
-    console.log(`Server running at http://localhost:${port}`);
-  });
+  // `VERCEL` is set by the platform on every build and function, and a
+  // listener there would fight the platform's own socket.
+  if (!process.env.VERCEL) {
+    app.listen(Number(port), "0.0.0.0", () => {
+      console.log(`Server running at http://localhost:${port}`);
+    });
+  }
+
+  return app;
+}
+
+/**
+ * Local entry point. Import-only callers (`api/index.ts` on Vercel) get
+ * the app from `createApp()` and never reach this listener.
+ */
+async function startServer() {
+  await createApp();
 }
 
 startServer();
